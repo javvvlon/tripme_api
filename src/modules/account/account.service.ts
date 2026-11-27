@@ -11,12 +11,21 @@ import { LEAD_PREFIX, ORDER_PREFIX, reference } from '~/shared/helpers/reference
 import { phoneKey } from '~/shared/helpers/phone'
 import { OrdersService } from '~/modules/orders/orders.service'
 import { EsimPurchaseEntity } from '~/modules/esim/purchase.entity'
+import { PaymentEntity } from '~/modules/finance/payment.entity'
+import { customerOperations } from './payment-history'
+import { balanceDueOf } from '~/modules/finance/finance.rules'
+import type { IBalanceDue } from '~/modules/finance/finance.rules'
+import type { ICustomerOperation } from './payment-history'
 import { TravellerEntity } from './traveller.entity'
 import { travellerOf, travellerPayload } from './traveller.rules'
 import { MessagesService } from '~/modules/messages/messages.service'
 import { DocumentKind } from '~/modules/orders/order-document.entity'
 import type { IUploadedFile } from '~/shared/storage/storage.service'
 import type { ITravellerInput, ITravellerPayload } from './traveller.rules'
+
+const TASHKENT_OFFSET_MS = 5 * 60 * 60 * 1000
+
+const tashkentToday = (): string => new Date(Date.now() + TASHKENT_OFFSET_MS).toISOString().slice(0, 10)
 
 /**
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
@@ -54,6 +63,8 @@ export interface ICustomerOrderDetail extends ICustomerOrder {
   rates_date: string | null
   rates_basis: 'operator' | 'cbu' | null
   payment_status: string
+  payments: ICustomerOperation[]
+  balance_due: IBalanceDue | null
 }
 
 export interface ICustomerRequest {
@@ -102,6 +113,8 @@ export class AccountService {
     private readonly travellers: Repository<TravellerEntity>,
     @InjectRepository(EsimPurchaseEntity)
     private readonly esims: Repository<EsimPurchaseEntity>,
+    @InjectRepository(PaymentEntity)
+    private readonly payments: Repository<PaymentEntity>,
     private readonly documents: DocumentsService,
     private readonly ordersService: OrdersService,
     private readonly messages: MessagesService,
@@ -169,11 +182,12 @@ export class AccountService {
 
     if (!lead || lead.userId !== userId || lead.archivedAt) throw new NotFoundException('Order not found')
 
-    const [managers, events, documents, money] = await Promise.all([
+    const [managers, events, documents, money, ledger] = await Promise.all([
       this.managersFor([row]),
       this.events.find({ where: { orderId }, order: { createdAt: 'ASC' } }),
       this.documents.list(orderId),
       this.ordersService.customerMoney(orderId),
+      this.payments.find({ where: { orderId } }),
     ])
 
     return {
@@ -185,6 +199,8 @@ export class AccountService {
       rates_date: money.ratesDate,
       rates_basis: money.ratesBasis,
       payment_status: money.paymentStatus,
+      payments: customerOperations(ledger),
+      balance_due: row.legacyPaid || money.balanceUzs <= 0 ? null : balanceDueOf(row.balanceDueDate, row.checkIn, tashkentToday()),
       history: events.map(event => ({
         from: event.fromStatus,
         to: event.toStatus,

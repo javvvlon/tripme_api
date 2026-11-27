@@ -46,6 +46,9 @@ export class OperatorEntity {
   @Column({ type: 'text', default: '' })
   note!: string
 
+  @Column({ type: 'text', default: '' })
+  tin!: string
+
   @Column({ type: 'int', default: 0 })
   position!: number
 

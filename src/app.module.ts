@@ -16,6 +16,7 @@ import { NotificationsModule } from '~/modules/notifications/notifications.modul
 import { MessagesModule } from '~/modules/messages/messages.module'
 import { TeamModule } from '~/modules/team/team.module'
 import { OperatorsModule } from '~/modules/operators/operators.module'
+import { UzumModule } from '~/modules/uzum/uzum.module'
 import { AccountModule } from '~/modules/account/account.module'
 import { PointsModule } from '~/modules/points/points.module'
 import { AnalyticsModule } from '~/modules/analytics/analytics.module'
@@ -56,6 +57,7 @@ import { CacheModule } from '~/shared/cache/cache.module'
     MessagesModule,
     TeamModule,
     OperatorsModule,
+    UzumModule,
     AccountModule,
     PointsModule,
     AnalyticsModule,

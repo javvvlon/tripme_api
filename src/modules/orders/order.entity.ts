@@ -136,6 +136,9 @@ export class OrderEntity {
   @Column({ name: 'legacy_paid', type: 'boolean', default: false })
   legacyPaid!: boolean
 
+  @Column({ name: 'balance_due_date', type: 'date', nullable: true })
+  balanceDueDate!: string | null
+
   @Column({ name: 'cancel_reason', type: 'text', default: '' })
   cancelReason!: string
 

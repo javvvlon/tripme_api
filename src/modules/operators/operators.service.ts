@@ -15,6 +15,7 @@ export interface IOperatorPayload {
   has_api_key: boolean
   has_api_secret: boolean
   note: string
+  tin: string
   position: number
   updated_at: string
 }
@@ -29,7 +30,10 @@ export interface IOperatorPatch {
   api_key?: string
   api_secret?: string
   note?: string
+  tin?: string
 }
+
+const TIN_PATTERN = /^(\d{9}|\d{14})$/
 
 const text = (value: unknown, limit = 240): string =>
   typeof value === 'string' ? value.trim().slice(0, limit) : ''
@@ -52,6 +56,14 @@ export class OperatorsService {
       .getMany()
 
     return rows.map(row => this.toPayload(row))
+  }
+
+  async tinOf(slug: string | null): Promise<string> {
+    if (!slug) return ''
+
+    const row = await this.operators.findOne({ where: { slug }, select: { id: true, tin: true } })
+
+    return row?.tin ?? ''
   }
 
   async enabledSlugs(): Promise<string[]> {
@@ -84,6 +96,14 @@ export class OperatorsService {
     if (input.api_login !== undefined) operator.apiLogin = text(input.api_login, 200)
     if (input.note !== undefined) operator.note = text(input.note, 2000)
 
+    if (input.tin !== undefined) {
+      const tin = text(input.tin, 20).replace(/\s/g, '')
+
+      if (tin && !TIN_PATTERN.test(tin)) throw new BadRequestException('The TIN must be 9 digits, or 14 digits for a PINFL')
+
+      operator.tin = tin
+    }
+
     if (input.api_key !== undefined) {
       operator.apiKey = input.api_key === null ? '' : (text(input.api_key, 500) || operator.apiKey)
     }
@@ -112,6 +132,7 @@ export class OperatorsService {
       has_api_key: Boolean(row.apiKey),
       has_api_secret: Boolean(row.apiSecret),
       note: row.note,
+      tin: row.tin,
       position: row.position,
       updated_at: row.updatedAt.toISOString(),
     }

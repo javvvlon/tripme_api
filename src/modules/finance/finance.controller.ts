@@ -43,6 +43,11 @@ export class FinanceController {
     return this.finance.reverse(id, body?.note, viewerOf(claims))
   }
 
+  @Patch('orders/:id/balance-due')
+  balanceDue(@Param('id') id: string, @Body() body: { date?: string | null }, @CurrentUser() claims: IAccessTokenClaims) {
+    return this.finance.setBalanceDue(id, body?.date ?? null, viewerOf(claims))
+  }
+
   @Patch('orders/:id/deposit')
   deposit(@Param('id') id: string, @Body() body: { percent?: number | null }, @CurrentUser() claims: IAccessTokenClaims) {
     if (!body || !('percent' in body)) throw new BadRequestException('percent is required')

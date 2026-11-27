@@ -7,6 +7,35 @@ export const DEFAULT_DEPOSIT_PERCENT = 30
 
 export const MIN_DEPOSIT_PERCENT = 30
 
+export const DEFAULT_BALANCE_DUE_DAYS = 14
+
+export type BalanceDueSource = 'manager' | 'default'
+
+export interface IBalanceDue {
+  date: string
+  source: BalanceDueSource
+  overdue: boolean
+}
+
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/
+
+const shiftDay = (day: string, days: number): string => {
+  const date = new Date(`${day}T00:00:00Z`)
+
+  date.setUTCDate(date.getUTCDate() + days)
+
+  return date.toISOString().slice(0, 10)
+}
+
+export function balanceDueOf(set: string | null, checkIn: string | null, today: string, days = DEFAULT_BALANCE_DUE_DAYS): IBalanceDue | null {
+  if (set && ISO_DAY.test(set)) return { date: set, source: 'manager', overdue: set < today }
+  if (!checkIn || !ISO_DAY.test(checkIn)) return null
+
+  const fallback = shiftDay(checkIn, -days)
+
+  return fallback >= today ? { date: fallback, source: 'default', overdue: false } : null
+}
+
 export enum PaymentDirection {
   CustomerIn = 'customer_in',
   CustomerRefund = 'customer_refund',
@@ -24,9 +53,14 @@ export enum PaymentMethod {
   Humo = 'humo',
   Card = 'card',
   Transfer = 'transfer',
+  Uzum = 'uzum',
 }
 
 export const PAYMENT_METHODS = Object.values(PaymentMethod)
+
+export const SYSTEM_METHODS: string[] = [PaymentMethod.Uzum]
+
+export const MANUAL_METHODS: string[] = PAYMENT_METHODS.filter(method => !SYSTEM_METHODS.includes(method))
 
 export enum PaymentStatus {
   Unpaid = 'unpaid',

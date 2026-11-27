@@ -9,6 +9,7 @@ import { OrderEntity } from '~/modules/orders/order.entity'
 import { OrderEventEntity } from '~/modules/orders/order-event.entity'
 import { UserEntity } from '~/modules/auth/entities'
 import { EsimPurchaseEntity } from '~/modules/esim/purchase.entity'
+import { PaymentEntity } from '~/modules/finance/payment.entity'
 import { VerificationService } from '~/modules/auth/services/verification.service'
 import { AuthService } from '~/modules/auth/services/auth.service'
 import { TravellerEntity } from './traveller.entity'
@@ -23,7 +24,7 @@ import { AccountService } from './account.service'
     AuthModule,
     OrdersModule,
     MessagesModule,
-    TypeOrmModule.forFeature([LeadEntity, OrderEntity, OrderEventEntity, UserEntity, TravellerEntity, EsimPurchaseEntity]),
+    TypeOrmModule.forFeature([LeadEntity, OrderEntity, OrderEventEntity, UserEntity, TravellerEntity, EsimPurchaseEntity, PaymentEntity]),
   ],
   controllers: [AccountController, CustomerTravellersController],
   providers: [AccountService],

@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { In, Repository } from 'typeorm'
+import type { EntityManager } from 'typeorm'
 import { OrdersService } from '~/modules/orders/orders.service'
 import type { IOrderMoney, IOrderMoneyInput } from '~/modules/orders/orders.service'
 import type { IOrderItemPayload } from '~/modules/orders/items/order-items.service'
@@ -11,9 +12,10 @@ import type { IViewer } from '~/modules/leads/lead.access'
 import type { IUploadedFile } from '~/shared/storage/storage.service'
 import { PaymentEntity } from './payment.entity'
 import {
-  CUSTOMER_DIRECTIONS, PAYMENT_CURRENCIES, PAYMENT_DIRECTIONS, PAYMENT_METHODS,
-  PaymentStatus, basisOf, rateFor, summarize, toUzs,
+  CUSTOMER_DIRECTIONS, MANUAL_METHODS, PAYMENT_CURRENCIES, PAYMENT_DIRECTIONS, SYSTEM_METHODS,
+  PaymentStatus, balanceDueOf, basisOf, rateFor, summarize, toUzs,
 } from './finance.rules'
+import type { IBalanceDue } from './finance.rules'
 import { OperatorRatesService } from './operator-rates.service'
 import type { IOrderRates } from './operator-rates.service'
 import { PaymentDirection } from './finance.rules'
@@ -45,8 +47,39 @@ export interface IPaymentPayload {
   receipt: { name: string, url: string } | null
   reverses: string | null
   reversed: boolean
+  system: boolean
+  reference: string | null
+  refunded_uzs: number | null
+  refundable_uzs: number | null
   recorded_by: string
   created_at: string
+}
+
+export interface IOrderStanding {
+  orderNo: number
+  status: string
+  supplierId: string | null
+  legacyPaid: boolean
+  totalUzs: number
+  receivedUzs: number
+  balanceUzs: number
+  depositUzs: number
+  depositMet: boolean
+  missingRates: number
+}
+
+export interface ISystemPaymentDetail {
+  reference: string
+  refundedUzs: number
+  refundableUzs: number
+}
+
+export type SystemDetailsProvider = (paymentIds: string[]) => Promise<Map<string, ISystemPaymentDetail>>
+
+export interface ISystemPayment {
+  amountUzs: number
+  method: string
+  note: string
 }
 
 export interface IFinancePayload {
@@ -65,6 +98,7 @@ export interface IFinancePayload {
   rates_basis: RateBasis | null
   rates: RateTable
   legacy_paid: boolean
+  balance_due: IBalanceDue | null
   can_reverse: boolean
   payments: IPaymentPayload[]
 }
@@ -72,6 +106,10 @@ export interface IFinancePayload {
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 
 const today = (): string => new Date().toISOString().slice(0, 10)
+
+const TASHKENT_OFFSET_MS = 5 * 60 * 60 * 1000
+
+const tashkentDate = (): string => new Date(Date.now() + TASHKENT_OFFSET_MS).toISOString().slice(0, 10)
 
 const priced = (items: IOrderItemPayload[]): IPricedItem[] => items.map(item => ({
   status: item.status,
@@ -105,6 +143,8 @@ const ratesWith = (table: IOrderRates, currency: string, rate: number): RateTabl
  */
 @Injectable()
 export class FinanceService {
+  private systemDetails: SystemDetailsProvider = async () => new Map()
+
   constructor(
     @InjectRepository(PaymentEntity)
     private readonly payments: Repository<PaymentEntity>,
@@ -113,6 +153,10 @@ export class FinanceService {
     private readonly leads: LeadsService,
     private readonly operatorRates: OperatorRatesService,
   ) {}
+
+  registerSystemDetails(provider: SystemDetailsProvider): void {
+    this.systemDetails = provider
+  }
 
   async overview(orderId: string, viewer: IViewer): Promise<IFinancePayload> {
     await this.orders.assertVisible(orderId, viewer)
@@ -132,7 +176,8 @@ export class FinanceService {
     if (!PAYMENT_DIRECTIONS.includes(direction)) throw new BadRequestException('Unknown payment direction')
     if (!PAYMENT_CURRENCIES.includes(currency as typeof PAYMENT_CURRENCIES[number])) throw new BadRequestException('Unsupported currency')
     if (!Number.isFinite(amount) || amount <= 0) throw new BadRequestException('The amount must be positive')
-    if (!PAYMENT_METHODS.includes(method as never)) throw new BadRequestException('Unknown payment method')
+    if (SYSTEM_METHODS.includes(method)) throw new BadRequestException('This kind of payment is recorded automatically')
+    if (!MANUAL_METHODS.includes(method)) throw new BadRequestException('Unknown payment method')
     if (paidAt > today()) throw new BadRequestException('A payment cannot be dated in the future')
     if (CUSTOMER_DIRECTIONS.includes(direction) && !file) throw new BadRequestException('A receipt is required for client money')
     if (!CUSTOMER_DIRECTIONS.includes(direction) && !seesEveryone(viewer)) {
@@ -182,6 +227,7 @@ export class FinanceService {
     await this.orders.assertVisible(original.orderId, viewer)
 
     if (original.reversesPaymentId) throw new BadRequestException('A reversal cannot be reversed')
+    if (SYSTEM_METHODS.includes(original.method)) throw new ConflictException('This payment is refunded through the payment system, not by hand')
     if (await this.payments.exists({ where: { reversesPaymentId: original.id } })) {
       throw new ConflictException('This payment is already reversed')
     }
@@ -205,6 +251,71 @@ export class FinanceService {
     }))
 
     return this.build(original.orderId, viewer)
+  }
+
+  async standing(orderId: string): Promise<IOrderStanding> {
+    const [items, rows, context, order] = await Promise.all([
+      this.orders.itemsOf(orderId),
+      this.payments.find({ where: { orderId } }),
+      this.orders.moneyContextOf(orderId),
+      this.orders.headOf(orderId),
+    ])
+    const table = await this.operatorRates.today(context.supplierId)
+    const summary = summarize(priced(items), ledgerOf(rows), context.depositPercent, context.legacyPaid, table.rates)
+
+    return {
+      orderNo: order.orderNo,
+      status: order.status,
+      supplierId: context.supplierId,
+      legacyPaid: context.legacyPaid,
+      totalUzs: summary.totalUzs,
+      receivedUzs: summary.receivedUzs,
+      balanceUzs: context.legacyPaid ? 0 : Math.max(0, summary.balanceUzs),
+      depositUzs: summary.depositUzs,
+      depositMet: summary.depositMet,
+      missingRates: summary.missingRates,
+    }
+  }
+
+  async recordSystem(orderId: string, entry: ISystemPayment, manager?: EntityManager): Promise<string> {
+    return this.saveSystem(orderId, PaymentDirection.CustomerIn, entry, null, manager)
+  }
+
+  async refundSystem(orderId: string, entry: ISystemPayment, manager?: EntityManager): Promise<string> {
+    return this.saveSystem(orderId, PaymentDirection.CustomerRefund, entry, null, manager)
+  }
+
+  async reverseSystem(paymentId: string, note: string, manager?: EntityManager): Promise<string | null> {
+    const repository = manager ? manager.getRepository(PaymentEntity) : this.payments
+    const original = await repository.findOne({ where: { id: paymentId } })
+
+    if (!original || await repository.exists({ where: { reversesPaymentId: original.id } })) return null
+
+    const saved = await repository.save(repository.create({
+      orderId: original.orderId,
+      itemId: original.itemId,
+      direction: original.direction,
+      amount: String(-Number(original.amount)),
+      currency: original.currency,
+      fxRate: original.fxRate,
+      fxDate: original.fxDate,
+      amountUzs: String(-Number(original.amountUzs)),
+      rates: original.rates,
+      method: original.method,
+      paidAt: tashkentDate(),
+      receiptDocumentId: null,
+      reversesPaymentId: original.id,
+      note: note.slice(0, 500),
+      recordedBy: null,
+    }))
+
+    return saved.id
+  }
+
+  async setBalanceDue(orderId: string, date: unknown, viewer: IViewer): Promise<IFinancePayload> {
+    await this.orders.setBalanceDue(orderId, date, viewer)
+
+    return this.build(orderId, viewer)
   }
 
   async setDeposit(orderId: string, percent: unknown, viewer: IViewer): Promise<IFinancePayload> {
@@ -287,6 +398,7 @@ export class FinanceService {
     const reversed = new Set(rows.map(row => row.reversesPaymentId).filter(Boolean))
     const receipts = new Map(documents.map(document => [document.id, { name: document.name, url: document.url }]))
     const names = await this.leads.namesOf(rows.map(row => row.recordedBy))
+    const details = await this.systemDetails(rows.filter(row => SYSTEM_METHODS.includes(row.method)).map(row => row.id))
 
     return {
       total_uzs: summary.totalUzs,
@@ -304,6 +416,7 @@ export class FinanceService {
       rates_basis: basisOf(today, mainCurrency(context.currency, items)),
       rates: today.rates,
       legacy_paid: context.legacyPaid,
+      balance_due: balanceDueOf(context.balanceDueDate, context.checkIn, tashkentDate()),
       can_reverse: elevated,
       payments: rows
         .filter(row => elevated || CUSTOMER_DIRECTIONS.includes(row.direction as PaymentDirection))
@@ -322,10 +435,47 @@ export class FinanceService {
           receipt: row.receiptDocumentId ? receipts.get(row.receiptDocumentId) ?? null : null,
           reverses: row.reversesPaymentId,
           reversed: reversed.has(row.id),
+          system: SYSTEM_METHODS.includes(row.method),
+          reference: details.get(row.id)?.reference ?? null,
+          refunded_uzs: details.get(row.id)?.refundedUzs ?? null,
+          refundable_uzs: details.get(row.id)?.refundableUzs ?? null,
           recorded_by: row.recordedBy ? names.get(row.recordedBy) ?? '' : '',
           created_at: row.createdAt.toISOString(),
         })),
     }
+  }
+
+  private async saveSystem(orderId: string, direction: PaymentDirection, entry: ISystemPayment, reverses: string | null, manager?: EntityManager): Promise<string> {
+    const repository = manager ? manager.getRepository(PaymentEntity) : this.payments
+    const { supplierId } = await this.orders.moneyContextOf(orderId)
+    const table = await this.operatorRates.today(supplierId)
+    const paidAt = tashkentDate()
+
+    const saved = await repository.save(repository.create({
+      orderId,
+      itemId: null,
+      direction,
+      amount: String(entry.amountUzs),
+      currency: 'UZS',
+      fxRate: '1',
+      fxDate: paidAt,
+      amountUzs: String(entry.amountUzs),
+      rates: ratesWith(table, 'UZS', 1),
+      method: entry.method,
+      paidAt,
+      receiptDocumentId: null,
+      reversesPaymentId: reverses,
+      note: entry.note.slice(0, 500),
+      recordedBy: null,
+    }))
+
+    if (direction === PaymentDirection.CustomerIn) this.orders.emit({ type: 'payment', orderId, amountUzs: entry.amountUzs })
+
+    return saved.id
+  }
+
+  async afterSystemPayment(orderId: string): Promise<void> {
+    await this.orders.advance(orderId, null)
   }
 
   private rateOf(currency: string, given: unknown, table: IOrderRates): number {

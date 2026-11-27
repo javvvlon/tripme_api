@@ -265,7 +265,15 @@ export class OrdersService {
     return (await this.itemsService.byOrder([orderId])).get(orderId) ?? []
   }
 
-  async moneyContextOf(orderId: string): Promise<{ depositPercent: number | null, legacyPaid: boolean, supplierId: string | null, currency: string }> {
+  async headOf(orderId: string): Promise<{ orderNo: number, status: string, leadId: string }> {
+    const order = await this.orders.findOne({ where: { id: orderId }, select: { id: true, orderNo: true, status: true, leadId: true } })
+
+    if (!order) throw new NotFoundException('Order not found')
+
+    return { orderNo: Number(order.orderNo), status: order.status, leadId: order.leadId }
+  }
+
+  async moneyContextOf(orderId: string): Promise<{ depositPercent: number | null, legacyPaid: boolean, supplierId: string | null, currency: string, checkIn: string | null, balanceDueDate: string | null }> {
     const order = await this.orders.findOne({ where: { id: orderId } })
 
     return {
@@ -273,6 +281,8 @@ export class OrdersService {
       legacyPaid: order?.legacyPaid ?? false,
       supplierId: order ? supplierOf(order) : null,
       currency: order?.priceCurrency ?? '',
+      checkIn: order?.checkIn ?? null,
+      balanceDueDate: order?.balanceDueDate ?? null,
     }
   }
 
@@ -456,6 +466,19 @@ export class OrdersService {
     }
 
     order.depositPercent = value
+    order.updatedAt = new Date()
+
+    await this.orders.save(order)
+  }
+
+  async setBalanceDue(orderId: string, date: unknown, viewer: IViewer): Promise<void> {
+    const order = await this.visible(orderId, viewer)
+    const value = date === null || date === '' ? null : String(date ?? '')
+
+    if (value !== null && !/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new BadRequestException('Pick a date for the balance')
+    if (value !== null && order.checkIn && value > order.checkIn) throw new BadRequestException('The balance must be due before departure')
+
+    order.balanceDueDate = value
     order.updatedAt = new Date()
 
     await this.orders.save(order)
