@@ -1,0 +1,342 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { HttpException } from '@nestjs/common'
+import { MemoryStore } from '~/shared/cache/cache.store'
+import { UserRole } from '~/modules/auth/contracts/auth'
+import { User } from '~/modules/auth/models/User'
+import { hashCode, MAX_ATTEMPTS } from '~/modules/auth/rules/phone-login.rules'
+import type { IPhoneMatch } from '~/modules/auth/rules/phone-login.rules'
+import type { IPhoneCode, PhoneCodePurpose } from '~/modules/auth/repositories/verification.repository'
+import { DeliveryError } from '~/shared/messaging/messenger'
+import type { IMessage } from '~/shared/messaging/messenger'
+import { PhoneLoginService } from './phone-login.service'
+import { PhoneCodeService } from './phone-code.service'
+
+/**
+ * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
+ */
+const PHONE = '+998900001234'
+
+interface IStoredRow extends IPhoneCode {
+  purpose: PhoneCodePurpose
+  target: string
+  createdAt: Date
+}
+
+interface IPerson extends IPhoneMatch {
+  firstName: string
+}
+
+class Codes {
+  rows: IStoredRow[] = []
+
+  async issueFor(purpose: PhoneCodePurpose, target: string, code: string, expiresAt: Date): Promise<void> {
+    for (const row of this.rows) if (row.purpose === purpose && row.target === target && !row.consumedAt) row.consumedAt = new Date()
+
+    this.rows.push({ id: `c${this.rows.length + 1}`, purpose, target, codeHash: hashCode(code), expiresAt, consumedAt: null, attempts: 0, createdAt: new Date() })
+  }
+
+  async sendsFor(purpose: PhoneCodePurpose, target: string, since: Date): Promise<Date[]> {
+    return this.rows.filter(row => row.purpose === purpose && row.target === target && row.createdAt > since).map(row => row.createdAt)
+  }
+
+  async latestFor(purpose: PhoneCodePurpose, target: string): Promise<IPhoneCode | null> {
+    const row = this.rows.filter(entry => entry.purpose === purpose && entry.target === target).at(-1)
+
+    return row ? { ...row } : null
+  }
+
+  async claimAttempt(id: string): Promise<number | null> {
+    const row = this.rows.find(entry => entry.id === id)
+
+    if (!row || row.consumedAt || row.expiresAt <= new Date() || row.attempts >= MAX_ATTEMPTS) return null
+
+    row.attempts += 1
+
+    return row.attempts
+  }
+
+  async consumeById(id: string): Promise<boolean> {
+    const row = this.rows.find(entry => entry.id === id)
+
+    if (!row || row.consumedAt) return false
+
+    row.consumedAt = new Date()
+
+    return true
+  }
+}
+
+class Users {
+  people: IPerson[] = []
+  confirmed: string[] = []
+
+  async findByPhoneKey(): Promise<IPhoneMatch[]> {
+    return this.people
+  }
+
+  async createPhoneClient(phone: string): Promise<User> {
+    const person: IPerson = { id: `u${this.people.length + 1}`, role: UserRole.Client, phoneVerified: true, archived: false, createdAt: new Date(), firstName: '' }
+
+    this.people.push(person)
+
+    return this.model(person, phone)
+  }
+
+  async markPhoneVerified(id: string): Promise<void> {
+    this.confirmed.push(id)
+  }
+
+  async findById(id: string): Promise<User | null> {
+    const person = this.people.find(entry => entry.id === id)
+
+    return person ? this.model(person, PHONE) : null
+  }
+
+  private model(person: IPerson, phone: string): User {
+    return User.fromRaw({
+      id: person.id,
+      email: null,
+      passwordHash: null,
+      firstName: person.firstName,
+      lastName: '',
+      phoneNumber: phone,
+      role: person.role,
+      isVerified: false,
+      phoneVerifiedAt: person.phoneVerified ? new Date() : null,
+      archivedAt: null,
+      deletedAt: null,
+      createdAt: person.createdAt,
+    })
+  }
+}
+
+let codes: Codes
+let users: Users
+let sent: IMessage[]
+let linked: Array<[string, string]>
+let smsOpen: boolean
+let smsFails: boolean
+let service: PhoneLoginService
+
+const lastCode = (): string => /(\d{6})/.exec(sent.at(-1)?.text ?? '')?.[1] ?? ''
+
+async function failure(promise: Promise<unknown>): Promise<{ status: number, body: Record<string, unknown> }> {
+  try {
+    await promise
+  }
+  catch (error) {
+    if (error instanceof HttpException) return { status: error.getStatus(), body: error.getResponse() as Record<string, unknown> }
+    throw error
+  }
+
+  throw new Error('expected a failure')
+}
+
+const verify = (code: string, consent = false, ip = '10.0.0.1') => service.verify({ phone: PHONE, code, consent }, {}, ip)
+
+beforeEach(() => {
+  codes = new Codes()
+  users = new Users()
+  sent = []
+  linked = []
+  smsOpen = true
+  smsFails = false
+
+  const phoneCodes = new PhoneCodeService(
+    codes as never,
+    {
+      available: () => smsOpen,
+      send: async (message: IMessage) => {
+        if (smsFails) throw new DeliveryError('HTTP 500', 'sms')
+        sent.push(message)
+      },
+    },
+    { store: new MemoryStore() } as never,
+  )
+
+  service = new PhoneLoginService(
+    users as never,
+    phoneCodes,
+    { issue: async () => ({ access_token: 'access', refresh_token: 'refresh' }) } as never,
+    { phoneConfirmed: async (userId: string, phone: string) => { linked.push([userId, phone]) } } as never,
+  )
+})
+
+describe('sending a sign-in code', () => {
+  it('texts a six-digit code that names only TripMe', async () => {
+    expect(await service.send(PHONE, 'ru', '10.0.0.1')).toEqual({ sent: true, resend_in: 60, length: 6 })
+    expect(sent).toHaveLength(1)
+    expect(sent[0]).toMatchObject({ channel: 'sms', to: PHONE })
+    expect(sent[0].text).toMatch(/^Код для входа в приложение TripMe: \d{6}\. Никому его не сообщайте\.$/)
+    expect(sent[0].kind).toBe('login_code')
+    expect(codes.rows[0].codeHash).not.toContain(lastCode())
+  })
+
+  it('answers the same whether or not the number has an account', async () => {
+    const unknown = await service.send(PHONE, 'ru', '10.0.0.1')
+
+    users.people.push({ id: 'a', role: UserRole.Client, phoneVerified: true, archived: false, createdAt: new Date(), firstName: 'Aziz' })
+
+    expect(await service.send('+998900009999', 'ru', '10.0.0.1')).toEqual(unknown)
+  })
+
+  it('makes the next code wait a minute and says how long', async () => {
+    await service.send(PHONE, 'ru', '10.0.0.1')
+
+    const { status, body } = await failure(service.send(PHONE, 'ru', '10.0.0.1'))
+
+    expect(status).toBe(429)
+    expect(body.retry_after).toBeGreaterThan(55)
+    expect(String(body.message)).toMatch(/^Слишком много запросов кода/)
+    expect(sent).toHaveLength(1)
+  })
+
+  it('limits one address across many numbers', async () => {
+    for (let index = 0; index < 30; index++) await service.send(`+9989000${String(index).padStart(5, '0')}`, 'ru', '10.0.0.7')
+
+    const { status, body } = await failure(service.send('+998909999999', 'ru', '10.0.0.7'))
+
+    expect(status).toBe(429)
+    expect(body.code).toBe('too_many_requests')
+    expect((await service.send('+998909999999', 'ru', '10.0.0.8')).sent).toBe(true)
+  })
+
+  it('answers 503 when the SMS provider fails, and keeps the cooldown free for a retry', async () => {
+    smsFails = true
+
+    const { status, body } = await failure(service.send(PHONE, 'ru', '10.0.0.1'))
+
+    expect(status).toBe(503)
+    expect(body.code).toBe('sms_unavailable')
+    expect(codes.rows).toHaveLength(0)
+
+    smsFails = false
+
+    expect((await service.send(PHONE, 'ru', '10.0.0.1')).sent).toBe(true)
+    expect(codes.rows).toHaveLength(1)
+  })
+
+  it('keeps the previous code working when a resend fails', async () => {
+    await service.send(PHONE, 'ru', '10.0.0.1')
+
+    const first = lastCode()
+
+    codes.rows[0].createdAt = new Date(Date.now() - 120_000)
+    smsFails = true
+    await failure(service.send(PHONE, 'ru', '10.0.0.1'))
+
+    expect((await verify(first, true)).is_new).toBe(true)
+  })
+
+  it('is closed while there is no SMS channel', async () => {
+    smsOpen = false
+
+    expect((await failure(service.send(PHONE, 'ru', '10.0.0.1'))).status).toBe(503)
+    expect((await failure(verify('123456'))).status).toBe(503)
+  })
+})
+
+describe('verifying a sign-in code', () => {
+  it('creates a client for a new number once consent is given and links its leads', async () => {
+    await service.send(PHONE, 'ru', '10.0.0.1')
+
+    expect(await verify(lastCode(), true)).toEqual({ access_token: 'access', refresh_token: 'refresh', is_new: true })
+    expect(users.people).toHaveLength(1)
+    expect(linked).toEqual([['u1', '998900001234']])
+  })
+
+  it('keeps the code alive when consent is missing, so the same code works after consent', async () => {
+    await service.send(PHONE, 'ru', '10.0.0.1')
+
+    const code = lastCode()
+    const { status, body } = await failure(verify(code, false))
+
+    expect(status).toBe(400)
+    expect(body.code).toBe('consent_required')
+    expect(users.people).toHaveLength(0)
+    expect((await verify(code, true)).is_new).toBe(true)
+  })
+
+  it('signs in a client who only typed the number and confirms it', async () => {
+    users.people.push({ id: 'a', role: UserRole.Client, phoneVerified: false, archived: false, createdAt: new Date(), firstName: 'Aziz' })
+    await service.send(PHONE, 'ru', '10.0.0.1')
+
+    expect((await verify(lastCode())).is_new).toBe(false)
+    expect(users.confirmed).toEqual(['a'])
+    expect(linked).toEqual([['a', '998900001234']])
+  })
+
+  it('calls a nameless account new so the app asks for the name', async () => {
+    users.people.push({ id: 'a', role: UserRole.Client, phoneVerified: true, archived: false, createdAt: new Date(), firstName: '' })
+    await service.send(PHONE, 'ru', '10.0.0.1')
+
+    expect((await verify(lastCode())).is_new).toBe(true)
+    expect(users.confirmed).toEqual([])
+  })
+
+  it('refuses staff with not_client, and only after a correct code', async () => {
+    users.people.push({ id: 's', role: UserRole.Manager, phoneVerified: true, archived: false, createdAt: new Date(), firstName: 'Nodira' })
+    await service.send(PHONE, 'ru', '10.0.0.1')
+
+    expect((await failure(verify(lastCode() === '000000' ? '000001' : '000000'))).body.code).toBe('invalid_code')
+
+    const { status, body } = await failure(verify(lastCode()))
+
+    expect(status).toBe(403)
+    expect(body.code).toBe('not_client')
+  })
+
+  it('counts wrong codes down, then locks the code', async () => {
+    await service.send(PHONE, 'ru', '10.0.0.1')
+
+    const wrong = lastCode() === '000000' ? '000001' : '000000'
+
+    for (let left = MAX_ATTEMPTS - 1; left >= 0; left--) {
+      const { status, body } = await failure(verify(wrong))
+
+      expect(status).toBe(400)
+      expect(body.attempts_left).toBe(left)
+    }
+
+    const locked = await failure(verify(lastCode(), true))
+
+    expect(locked.status).toBe(429)
+    expect(locked.body.code).toBe('too_many_attempts')
+  })
+
+  it('treats a malformed code as wrong without spending an attempt', async () => {
+    await service.send(PHONE, 'ru', '10.0.0.1')
+
+    expect((await failure(verify('12a4'))).body).toMatchObject({ code: 'invalid_code', attempts_left: MAX_ATTEMPTS })
+  })
+
+  it('answers 410 for an expired code, a used one and when none was sent', async () => {
+    expect((await failure(verify('123456'))).status).toBe(410)
+
+    await service.send(PHONE, 'ru', '10.0.0.1')
+    const code = lastCode()
+
+    await verify(code, true)
+    expect((await failure(verify(code, true))).status).toBe(410)
+
+    codes.rows = []
+    await service.send(PHONE, 'ru', '10.0.0.2')
+    codes.rows[0].expiresAt = new Date(Date.now() - 1000)
+
+    const { status, body } = await failure(verify(lastCode(), true))
+
+    expect(status).toBe(410)
+    expect(body.code).toBe('code_expired')
+  })
+
+  it('accepts only the newest code', async () => {
+    await service.send(PHONE, 'ru', '10.0.0.1')
+    const first = lastCode()
+
+    codes.rows[0].createdAt = new Date(Date.now() - 120_000)
+    await service.send(PHONE, 'ru', '10.0.0.1')
+
+    if (first !== lastCode()) expect((await failure(verify(first, true))).status).toBe(400)
+    expect((await verify(lastCode(), true)).is_new).toBe(true)
+  })
+})

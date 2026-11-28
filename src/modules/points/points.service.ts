@@ -213,7 +213,7 @@ export class PointsService {
       user: {
         id: user.id,
         name: [user.firstName, user.lastName].filter(Boolean).join(' '),
-        email: user.email,
+        email: user.email ?? '',
       },
       summary,
       history,

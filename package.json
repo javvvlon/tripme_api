@@ -19,7 +19,8 @@
     "migrate": "node dist/shared/database/migrate.js",
     "user:create": "./scripts/create-user.sh",
     "migrate:revert": "node dist/shared/database/migrate.js --revert",
-    "seed:content": "node dist/modules/content/cli/seed-content.js"
+    "seed:content": "node dist/modules/content/cli/seed-content.js",
+    "sms:smoke": "node dist/shared/messaging/cli/sms-smoke.js"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1119.0",

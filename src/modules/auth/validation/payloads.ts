@@ -1,10 +1,11 @@
 import { BadRequestException } from '@nestjs/common'
+import { e164 } from '~/modules/auth/rules/phone-login.rules'
 import type { ILoginData, ISignupData } from '~/modules/auth/contracts/auth'
 
 /**
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
  */
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
+export const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 
 const PHONE = /^\+?[\d\s\-()]{7,20}$/
 
@@ -60,4 +61,20 @@ export function parseEmail(body: Record<string, unknown>): string {
 
 export function parseVerification(body: Record<string, unknown>): { email: string, code: string } {
   return { email: parseEmail(body), code: str(body, 'code') }
+}
+
+export function parseLoginPhone(body: Record<string, unknown> | null | undefined): string {
+  const phone = e164(body?.phone_number)
+
+  if (!phone) throw new BadRequestException({ statusCode: 400, code: 'invalid_phone', message: 'Проверьте номер телефона' })
+
+  return phone
+}
+
+export function parsePhoneVerification(body: Record<string, unknown> | null | undefined): { phone: string, code: string, consent: boolean } {
+  return {
+    phone: parseLoginPhone(body),
+    code: typeof body?.code === 'string' ? body.code.trim() : '',
+    consent: body?.consent === true,
+  }
 }

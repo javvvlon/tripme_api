@@ -3,14 +3,15 @@ import { BadRequestException, ConflictException, HttpException, HttpStatus, Inje
 import { UserRepository } from '~/modules/auth/repositories/user.repository'
 import { VerificationRepository } from '~/modules/auth/repositories/verification.repository'
 import type { CodePurpose } from '~/modules/auth/repositories/verification.repository'
-import { MESSENGER } from '~/shared/messaging/messenger'
+import { DeliveryError, MESSENGER } from '~/shared/messaging/messenger'
 import type { Channel, IMessenger } from '~/shared/messaging/messenger'
-import { messageText } from '~/shared/messaging/templates'
+import { messageText, smsText } from '~/shared/messaging/templates'
 import type { MessageKind } from '~/shared/messaging/templates'
 import { phoneKey } from '~/shared/helpers/phone'
 import { SessionRepository } from '~/modules/auth/repositories/session.repository'
 import { PasswordService } from './password.service'
 import { TokenService } from './token.service'
+import { smsFailed } from './phone-code.service'
 import type { ITokenPair } from '~/modules/auth/contracts/auth'
 import type { IRequestContext } from './auth.service'
 
@@ -104,6 +105,10 @@ export class VerificationService {
     await this.notify('phone', userId, phone)
   }
 
+  async phoneConfirmed(userId: string, phone: string): Promise<void> {
+    await this.notify('phone', userId, phone)
+  }
+
   async sendReset(email: string, locale = 'ru'): Promise<void> {
     if (!this.messenger.available('email')) throw new ConflictException('Password reset is not available yet')
 
@@ -146,7 +151,15 @@ export class VerificationService {
   }
 
   private async deliver(channel: Channel, to: string, kind: MessageKind, locale: string, code: string): Promise<void> {
-    await this.messenger.send({ channel, to, ...messageText(kind, locale, { code }) })
+    try {
+      const { subject, text } = messageText(kind, locale, { code })
+
+      await this.messenger.send({ channel, to, kind, subject, text: channel === 'sms' ? smsText(kind, locale, { code }) : text })
+    }
+    catch (error) {
+      if (error instanceof DeliveryError) throw smsFailed()
+      throw error
+    }
   }
 
   private async notify(kind: 'phone' | 'email', userId: string, value: string): Promise<void> {

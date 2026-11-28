@@ -8,6 +8,8 @@ import { AuthService } from './services/auth.service'
 import { PasswordService } from './services/password.service'
 import { TokenService } from './services/token.service'
 import { VerificationService } from './services/verification.service'
+import { PhoneLoginService } from './services/phone-login.service'
+import { PhoneCodeService } from './services/phone-code.service'
 import { UserRepository } from './repositories/user.repository'
 import { SessionRepository } from './repositories/session.repository'
 import { VerificationRepository } from './repositories/verification.repository'
@@ -39,6 +41,8 @@ import { RolesGuard } from './guards/roles.guard'
     PasswordService,
     TokenService,
     VerificationService,
+    PhoneLoginService,
+    PhoneCodeService,
     UserRepository,
     SessionRepository,
     VerificationRepository,

@@ -20,7 +20,7 @@ describe('messages', () => {
   })
 
   it('falls back to Russian for an unknown language', () => {
-    expect(messageText('phone_code', 'de', { code: '123456' }).text).toBe('TripMe: код 123456 для подтверждения номера.')
+    expect(messageText('phone_code', 'de', { code: '123456' }).text).toBe('Код для подтверждения номера телефона в аккаунте TripMe: 123456')
   })
 
   it('opens only the channels a provider (or dev mode) gives', () => {

@@ -12,11 +12,11 @@ export class UserEntity {
   id!: string
 
   @Index({ unique: true })
-  @Column({ type: 'text' })
-  email!: string
+  @Column({ type: 'text', nullable: true })
+  email!: string | null
 
-  @Column({ name: 'password_hash', type: 'text', select: false })
-  passwordHash!: string
+  @Column({ name: 'password_hash', type: 'text', nullable: true, select: false })
+  passwordHash!: string | null
 
   @Column({ name: 'first_name', type: 'text', default: '' })
   firstName!: string

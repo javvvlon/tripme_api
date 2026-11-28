@@ -1,11 +1,12 @@
 import { Body, Controller, Get, HttpCode, Post, Req } from '@nestjs/common'
 import { AuthService } from '~/modules/auth/services/auth.service'
 import { VerificationService } from '~/modules/auth/services/verification.service'
+import { PhoneLoginService } from '~/modules/auth/services/phone-login.service'
 import { TokenService } from '~/modules/auth/services/token.service'
 import { SessionRepository } from '~/modules/auth/repositories/session.repository'
-import { bearerToken } from '~/modules/auth/guards/auth.guard'
-import { parseEmail, parseLogin, parseSignup, parseVerification } from '~/modules/auth/validation/payloads'
-import type { ITokenPair } from '~/modules/auth/contracts/auth'
+import { bearerToken, clientIp } from '~/modules/auth/guards/auth.guard'
+import { parseEmail, parseLogin, parseLoginPhone, parsePhoneVerification, parseSignup, parseVerification } from '~/modules/auth/validation/payloads'
+import type { IPhoneCodeSent, IPhoneLoginTokens, ITokenPair } from '~/modules/auth/contracts/auth'
 import type { IRequestContext } from '~/modules/auth/services/auth.service'
 import type { Request } from 'express'
 
@@ -17,6 +18,7 @@ export class AuthController {
   constructor(
     private readonly auth: AuthService,
     private readonly verification: VerificationService,
+    private readonly phoneLogin: PhoneLoginService,
     private readonly tokens: TokenService,
     private readonly sessions: SessionRepository,
   ) {}
@@ -63,6 +65,18 @@ export class AuthController {
   @Get('capabilities')
   capabilities() {
     return this.verification.capabilities()
+  }
+
+  @Post('phone/send-code')
+  @HttpCode(200)
+  async sendLoginCode(@Body() body: Record<string, unknown>, @Req() request: Request): Promise<IPhoneCodeSent> {
+    return this.phoneLogin.send(parseLoginPhone(body), localeOf(body ?? {}), clientIp(request))
+  }
+
+  @Post('phone/verify')
+  @HttpCode(200)
+  async verifyLoginCode(@Body() body: Record<string, unknown>, @Req() request: Request): Promise<IPhoneLoginTokens> {
+    return this.phoneLogin.verify(parsePhoneVerification(body), context(request), clientIp(request))
   }
 
   @Post('send-verification-message')

@@ -10,12 +10,12 @@ export class VerificationCodeEntity {
   id!: string
 
   @Index()
-  @Column({ name: 'user_id', type: 'uuid' })
-  userId!: string
+  @Column({ name: 'user_id', type: 'uuid', nullable: true })
+  userId!: string | null
 
-  @ManyToOne(() => UserEntity, user => user.verificationCodes, { onDelete: 'CASCADE' })
+  @ManyToOne(() => UserEntity, user => user.verificationCodes, { onDelete: 'CASCADE', nullable: true })
   @JoinColumn({ name: 'user_id' })
-  user!: UserEntity
+  user!: UserEntity | null
 
   @Column({ name: 'code_hash', type: 'text' })
   codeHash!: string
@@ -31,6 +31,9 @@ export class VerificationCodeEntity {
 
   @Column({ type: 'text', default: '' })
   target!: string
+
+  @Column({ type: 'integer', default: 0 })
+  attempts!: number
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date

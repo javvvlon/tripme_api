@@ -35,11 +35,22 @@ export interface IUserRaw {
   role: UserRole
   is_verified: boolean
   phone_verified: boolean
+  has_password: boolean
 }
 
 export interface ITokenPair {
   access_token: string
   refresh_token: string
+}
+
+export interface IPhoneLoginTokens extends ITokenPair {
+  is_new: boolean
+}
+
+export interface IPhoneCodeSent {
+  sent: true
+  resend_in: number
+  length: number
 }
 
 export interface IAccessTokenClaims {

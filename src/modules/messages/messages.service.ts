@@ -8,6 +8,7 @@ import type { IViewer } from '~/modules/leads/lead.access'
 import { MESSENGER } from '~/shared/messaging/messenger'
 import type { IMessenger } from '~/shared/messaging/messenger'
 import { messageText } from '~/shared/messaging/templates'
+import { smsNotificationsOn } from '~/shared/messaging/sms.rules'
 import { siteUrl } from '~/modules/esim/esim.links'
 import { routeOf } from '~/modules/notifications/notification.rules'
 import { ConversationEntity, MessageEntity } from './message.entities'
@@ -194,6 +195,7 @@ export class MessagesService {
       .select('c.client_id', 'client_id')
       .addSelect(`trim(u.first_name || ' ' || u.last_name)`, 'name')
       .addSelect('u.email', 'email')
+      .addSelect('u.phone_number', 'phone')
       .addSelect('c.last_message_at', 'last_message_at')
       .addSelect('(select m.body from messages m where m.client_id = c.client_id order by m.created_at desc limit 1)', 'last_body')
       .addSelect('(select m.author_role from messages m where m.client_id = c.client_id order by m.created_at desc limit 1)', 'last_author')
@@ -207,12 +209,12 @@ export class MessagesService {
 
     if (!seesEveryone(viewer)) builder.andWhere(this.visibleSql(), { viewer: viewer.id })
 
-    const rows = await builder.getRawMany<{ client_id: string, name: string, email: string, last_message_at: Date | null, last_body: string, last_author: string, unread: string }>()
+    const rows = await builder.getRawMany<{ client_id: string, name: string, email: string | null, phone: string, last_message_at: Date | null, last_body: string, last_author: string, unread: string }>()
 
     return rows.map(row => ({
       client_id: row.client_id,
-      name: row.name || row.email,
-      email: row.email,
+      name: row.name || row.email || row.phone || '',
+      email: row.email ?? '',
       last_body: row.last_body ?? '',
       last_author: row.last_author ?? '',
       last_message_at: row.last_message_at ? new Date(row.last_message_at).toISOString() : null,
@@ -275,7 +277,7 @@ export class MessagesService {
       client: {
         id: client.id,
         name: [client.firstName, client.lastName].filter(Boolean).join(' '),
-        email: client.email,
+        email: client.email ?? '',
         phone: client.phoneNumber,
       },
       messages: await this.payloads(ordered),
@@ -334,11 +336,11 @@ export class MessagesService {
     const route = routeOf({
       email: client.email,
       phone: client.phoneVerifiedAt ? client.phoneNumber : null,
-      open: { email: this.messenger.available('email'), sms: this.messenger.available('sms') },
+      open: { email: this.messenger.available('email'), sms: this.messenger.available('sms') && smsNotificationsOn() },
     })
 
     if (!route) return
 
-    await this.messenger.send({ ...route, ...messageText('new_message', 'ru', { link: `${siteUrl()}/ru/account/messages` }) })
+    await this.messenger.send({ ...route, kind: 'new_message', ...messageText('new_message', 'ru', { link: `${siteUrl()}/ru/account/messages` }) })
   }
 }

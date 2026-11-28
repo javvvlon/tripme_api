@@ -2,15 +2,22 @@ import { Injectable, Logger, UnauthorizedException } from '@nestjs/common'
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common'
 import { randomBytes } from 'node:crypto'
 import { phoneKey } from '~/shared/helpers/phone'
-import { UserRepository } from '~/modules/auth/repositories/user.repository'
+import { UserRepository, normaliseEmail } from '~/modules/auth/repositories/user.repository'
+import { EMAIL } from '~/modules/auth/validation/payloads'
 import { SessionRepository } from '~/modules/auth/repositories/session.repository'
 import { PasswordService } from './password.service'
 import { TokenService } from './token.service'
+import { PhoneCodeService } from './phone-code.service'
 import { UserRole } from '~/modules/auth/contracts/auth'
-import type { ILoginData, ISignupData, ITokenPair } from '~/modules/auth/contracts/auth'
+import type { ILoginData, IPhoneCodeSent, ISignupData, ITokenPair } from '~/modules/auth/contracts/auth'
 import type { User } from '~/modules/auth/models/User'
 
 export const ACCOUNT_DEACTIVATED = 'account_deactivated'
+
+export interface IDeletionProof {
+  password: string
+  code: string
+}
 
 /**
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
@@ -29,6 +36,7 @@ export class AuthService {
     private readonly sessions: SessionRepository,
     private readonly passwords: PasswordService,
     private readonly tokens: TokenService,
+    private readonly phoneCodes: PhoneCodeService,
   ) {}
 
   async login(data: ILoginData, context: IRequestContext = {}): Promise<ITokenPair> {
@@ -91,30 +99,41 @@ export class AuthService {
 
   async updateProfile(
     userId: string,
-    changes: { first_name?: string, last_name?: string, phone_number?: string },
+    changes: { first_name?: string, last_name?: string, phone_number?: string, email?: string },
   ): Promise<User> {
     const clean = (value: unknown, limit: number): string | undefined =>
       typeof value === 'string' ? value.trim().slice(0, limit) : undefined
 
-    const next = {
-      firstName: clean(changes.first_name, 120),
-      lastName: clean(changes.last_name, 120),
-      phoneNumber: clean(changes.phone_number, 40),
-    }
+    const firstName = clean(changes.first_name, 120)
+    const lastName = clean(changes.last_name, 120)
+    const phoneNumber = clean(changes.phone_number, 40)
 
-    if (next.firstName === '') throw new BadRequestException('A first name is required')
+    if (firstName === '') throw new BadRequestException('A first name is required')
 
     const before = await this.profile(userId)
+    const email = await this.firstEmail(userId, before, changes.email)
+    const phoneChanged = phoneNumber !== undefined && phoneKey(phoneNumber) !== phoneKey(before.get('phoneNumber'))
 
-    await this.users.updateProfile(userId, Object.fromEntries(
-      Object.entries(next).filter(([, value]) => value !== undefined),
-    ))
-
-    if (next.phoneNumber !== undefined && phoneKey(next.phoneNumber) !== phoneKey(before.get('phoneNumber'))) {
-      await this.users.markPhoneVerified(userId, false)
-    }
+    await this.users.updateProfile(userId, {
+      ...(firstName !== undefined ? { firstName } : {}),
+      ...(lastName !== undefined ? { lastName } : {}),
+      ...(phoneNumber !== undefined ? { phoneNumber } : {}),
+      ...(email !== undefined ? { email } : {}),
+      ...(phoneChanged ? { phoneVerifiedAt: null } : {}),
+    })
 
     return this.profile(userId)
+  }
+
+  private async firstEmail(userId: string, user: User, value: unknown): Promise<string | undefined> {
+    if (user.get('email') || typeof value !== 'string' || !value.trim()) return undefined
+
+    const email = normaliseEmail(value).slice(0, 200)
+
+    if (!EMAIL.test(email)) throw new BadRequestException('That email address is not valid')
+    if (await this.users.emailTaken(email, userId)) throw new ConflictException('That email is already registered')
+
+    return email
   }
 
   async changePassword(userId: string, current: string, next: string): Promise<void> {
@@ -124,7 +143,7 @@ export class AuthService {
 
     const stored = user.get('passwordHash')
 
-    if (!stored || !await this.passwords.verify(current, stored)) {
+    if (stored && !await this.passwords.verify(current, stored)) {
       throw new BadRequestException('The current password is wrong')
     }
 
@@ -139,15 +158,27 @@ export class AuthService {
     this.deletionListeners.push(listener)
   }
 
-  async deleteAccount(userId: string, password: string): Promise<void> {
-    const user = await this.users.findByIdWithPassword(userId)
+  async sendDeletionCode(userId: string, locale: string, ip: string): Promise<IPhoneCodeSent> {
+    const user = await this.deletable(userId)
 
-    if (!user || user.get('deleted')) throw new NotFoundException('User not found')
-    if (user.get('role') !== UserRole.Client) throw new ForbiddenException('Staff accounts are removed by an administrator')
+    this.phoneCodes.assertOpen()
 
+    return this.phoneCodes.send('delete_account', confirmedPhone(user), 'delete_code', locale, ip, userId)
+  }
+
+  async deleteAccount(userId: string, proof: IDeletionProof, ip: string): Promise<void> {
+    const user = await this.deletable(userId)
     const stored = user.get('passwordHash')
 
-    if (!stored || !await this.passwords.verify(password, stored)) throw new BadRequestException('The current password is wrong')
+    if (proof.code) {
+      await this.phoneCodes.consume(await this.phoneCodes.check('delete_account', confirmedPhone(user), proof.code, ip, userId))
+    }
+    else if (!stored) {
+      throw new BadRequestException({ statusCode: 400, code: 'code_required', message: 'Подтвердите удаление кодом из SMS' })
+    }
+    else if (!await this.passwords.verify(proof.password, stored)) {
+      throw new BadRequestException('The current password is wrong')
+    }
 
     for (const listener of this.deletionListeners) await listener(userId)
 
@@ -156,8 +187,17 @@ export class AuthService {
   }
 
   async profile(userId: string): Promise<User> {
-    const user = await this.users.findById(userId)
+    const user = await this.users.findByIdWithPassword(userId)
     if (!user) throw new NotFoundException('User not found')
+
+    return user
+  }
+
+  private async deletable(userId: string): Promise<User> {
+    const user = await this.users.findByIdWithPassword(userId)
+
+    if (!user || user.get('deleted')) throw new NotFoundException('User not found')
+    if (user.get('role') !== UserRole.Client) throw new ForbiddenException('Staff accounts are removed by an administrator')
 
     return user
   }
@@ -168,4 +208,14 @@ export class AuthService {
     this.dummyHashCache ??= await this.passwords.hash(`absent-${Math.random()}`)
     return this.dummyHashCache
   }
+}
+
+function confirmedPhone(user: User): string {
+  const key = phoneKey(user.get('phoneNumber'))
+
+  if (!user.get('phoneVerified') || !key) {
+    throw new ConflictException({ statusCode: 409, code: 'no_phone', message: 'В аккаунте нет подтверждённого номера телефона' })
+  }
+
+  return `+${key}`
 }

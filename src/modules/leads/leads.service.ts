@@ -182,7 +182,7 @@ const MAX_COMMENT = 2000
 const PERSON_KINDS: string[] = [LeadEventKind.Created, LeadEventKind.Taken, LeadEventKind.Assigned, LeadEventKind.OrderAssigned]
 
 const displayName = (user: Pick<UserEntity, 'firstName' | 'lastName' | 'email'>): string =>
-  [user.firstName, user.lastName].filter(Boolean).join(' ') || user.email
+  [user.firstName, user.lastName].filter(Boolean).join(' ') || (user.email ?? '')
 
 const PHONE_FRAGMENT_MIN = 4
 

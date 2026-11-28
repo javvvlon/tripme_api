@@ -4,6 +4,7 @@ import { Repository } from 'typeorm'
 import { MESSENGER } from '~/shared/messaging/messenger'
 import type { IMessenger } from '~/shared/messaging/messenger'
 import { messageText, threadText } from '~/shared/messaging/templates'
+import { smsNotificationsOn } from '~/shared/messaging/sms.rules'
 import type { MessageKind } from '~/shared/messaging/templates'
 import { ORDER_PREFIX, reference } from '~/shared/helpers/reference'
 import { phoneKey } from '~/shared/helpers/phone'
@@ -85,7 +86,7 @@ export class NotificationsService {
     const route = routeOf({
       email,
       phone: key ? `+${key}` : null,
-      open: { email: this.messenger.available('email'), sms: this.messenger.available('sms') },
+      open: { email: this.messenger.available('email'), sms: this.messenger.available('sms') && smsNotificationsOn() },
     })
 
     if (!route) {
@@ -93,6 +94,6 @@ export class NotificationsService {
       return
     }
 
-    await this.messenger.send({ ...route, ...messageText(kind, locale, params) })
+    await this.messenger.send({ ...route, kind, ...messageText(kind, locale, params) })
   }
 }

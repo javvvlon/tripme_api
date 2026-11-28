@@ -62,7 +62,7 @@ const NUMBER_ATTEMPTS = 3
 const UNIQUE_VIOLATION = '23505'
 
 const nameOf = (user: Pick<UserEntity, 'firstName' | 'lastName' | 'email'>): string =>
-  [user.firstName, user.lastName].filter(Boolean).join(' ') || user.email
+  [user.firstName, user.lastName].filter(Boolean).join(' ') || (user.email ?? '')
 
 /**
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>

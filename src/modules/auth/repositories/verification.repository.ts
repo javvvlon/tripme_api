@@ -1,10 +1,20 @@
-import { createHash } from 'node:crypto'
 import { Injectable } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { DataSource, IsNull, MoreThan, Repository } from 'typeorm'
 import { VerificationCodeEntity } from '~/modules/auth/entities'
+import { MAX_ATTEMPTS, hashCode } from '~/modules/auth/rules/phone-login.rules'
 
-export type CodePurpose = 'email' | 'phone' | 'reset'
+export type CodePurpose = 'email' | 'phone' | 'reset' | 'login' | 'delete_account'
+
+export type PhoneCodePurpose = Extract<CodePurpose, 'login' | 'delete_account'>
+
+export interface IPhoneCode {
+  id: string
+  codeHash: string
+  expiresAt: Date
+  consumedAt: Date | null
+  attempts: number
+}
 
 /**
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
@@ -18,7 +28,7 @@ export class VerificationRepository {
   ) {}
 
   static hash(code: string): string {
-    return createHash('sha256').update(code).digest('hex')
+    return hashCode(code)
   }
 
   async issue(userId: string, code: string, expiresAt: Date, purpose: CodePurpose = 'email', target = ''): Promise<void> {
@@ -54,5 +64,62 @@ export class VerificationRepository {
 
   async countSince(userId: string, since: Date, purpose: CodePurpose = 'email'): Promise<number> {
     return this.codes.countBy({ userId, purpose, createdAt: MoreThan(since) })
+  }
+
+  async issueFor(purpose: PhoneCodePurpose, target: string, code: string, expiresAt: Date, userId: string | null = null): Promise<void> {
+    await this.dataSource.transaction(async (manager) => {
+      const codes = manager.getRepository(VerificationCodeEntity)
+
+      await codes.update({ purpose, target, consumedAt: IsNull() }, { consumedAt: new Date() })
+      await codes.save(codes.create({
+        userId,
+        codeHash: VerificationRepository.hash(code),
+        expiresAt,
+        purpose,
+        target,
+      }))
+    })
+  }
+
+  async sendsFor(purpose: PhoneCodePurpose, target: string, since: Date): Promise<Date[]> {
+    const rows = await this.codes.find({
+      where: { purpose, target, createdAt: MoreThan(since) },
+      select: { id: true, createdAt: true },
+    })
+
+    return rows.map(row => row.createdAt)
+  }
+
+  async latestFor(purpose: PhoneCodePurpose, target: string, userId: string | null = null): Promise<IPhoneCode | null> {
+    const row = await this.codes.findOne({
+      where: { purpose, target, ...(userId ? { userId } : {}) },
+      order: { createdAt: 'DESC' },
+      select: { id: true, codeHash: true, expiresAt: true, consumedAt: true, attempts: true },
+    })
+
+    return row ? { id: row.id, codeHash: row.codeHash, expiresAt: row.expiresAt, consumedAt: row.consumedAt, attempts: row.attempts } : null
+  }
+
+  async claimAttempt(id: string): Promise<number | null> {
+    const result = await this.codes
+      .createQueryBuilder()
+      .update(VerificationCodeEntity)
+      .set({ attempts: () => 'attempts + 1' })
+      .where('id = :id', { id })
+      .andWhere('consumed_at is null')
+      .andWhere('expires_at > now()')
+      .andWhere('attempts < :max', { max: MAX_ATTEMPTS })
+      .returning(['attempts'])
+      .execute()
+
+    const rows = Array.isArray(result.raw) ? result.raw as Array<{ attempts: number }> : []
+
+    return rows.length ? Number(rows[0].attempts) : null
+  }
+
+  async consumeById(id: string): Promise<boolean> {
+    const { affected } = await this.codes.update({ id, consumedAt: IsNull() }, { consumedAt: new Date() })
+
+    return (affected ?? 0) > 0
   }
 }

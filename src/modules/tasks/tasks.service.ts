@@ -73,7 +73,7 @@ const LIST_LIMIT = 500
 const PRIORITY_ORDER = `array_position(array['urgent','high','medium','low']::text[], t.priority)`
 
 const nameOf = (user: Pick<UserEntity, 'firstName' | 'lastName' | 'email'>): string =>
-  [user.firstName, user.lastName].filter(Boolean).join(' ') || user.email
+  [user.firstName, user.lastName].filter(Boolean).join(' ') || (user.email ?? '')
 
 /**
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>

@@ -8,6 +8,13 @@ import type { Request } from 'express'
 /**
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
  */
+export function clientIp(request: Request): string {
+  const forwarded = request.headers['x-forwarded-for']
+  const chain = (Array.isArray(forwarded) ? forwarded.join(',') : forwarded ?? '').split(',').map(part => part.trim()).filter(Boolean)
+
+  return chain.at(-1) || request.ip || 'unknown'
+}
+
 export function bearerToken(request: Request): string | null {
   const header = request.headers.authorization
 

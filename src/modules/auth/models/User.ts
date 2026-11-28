@@ -24,8 +24,8 @@ export class User extends Model<IUser> {
   protected static override mapRaw(raw: UserEntity): IUser {
     return {
       id: raw.id,
-      email: raw.email,
-      passwordHash: raw.passwordHash,
+      email: raw.email ?? '',
+      passwordHash: raw.passwordHash ?? undefined,
       firstName: raw.firstName,
       lastName: raw.lastName,
       phoneNumber: raw.phoneNumber,
@@ -55,6 +55,7 @@ export class User extends Model<IUser> {
       role: this.get('role'),
       is_verified: this.get('isVerified'),
       phone_verified: this.get('phoneVerified'),
+      has_password: Boolean(this.get('passwordHash')),
     }
   }
 }

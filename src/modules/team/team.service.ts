@@ -191,7 +191,7 @@ export class TeamService {
 
     return rows.map(row => ({
       uuid: row.id,
-      email: row.email,
+      email: row.email ?? '',
       first_name: row.firstName,
       last_name: row.lastName,
       phone: row.phoneNumber,
