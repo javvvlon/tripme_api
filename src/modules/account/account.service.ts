@@ -11,6 +11,8 @@ import { LEAD_PREFIX, ORDER_PREFIX, reference } from '~/shared/helpers/reference
 import { phoneKey } from '~/shared/helpers/phone'
 import { OrdersService } from '~/modules/orders/orders.service'
 import { EsimPurchaseEntity } from '~/modules/esim/purchase.entity'
+import { clientPlan } from '~/modules/esim/esim.client'
+import type { IClientEsimPlan } from '~/modules/esim/esim.client'
 import { PaymentEntity } from '~/modules/finance/payment.entity'
 import { customerOperations } from './payment-history'
 import { balanceDueOf } from '~/modules/finance/finance.rules'
@@ -84,7 +86,7 @@ export interface ICustomerEsim {
   number: number
   status: string
   country: string
-  plan: Record<string, unknown>
+  plan: IClientEsimPlan
   price_uzs: number
   created_at: string
 }
@@ -246,7 +248,7 @@ export class AccountService {
       number: Number(row.number),
       status: row.status,
       country: row.country,
-      plan: row.plan,
+      plan: clientPlan(row.plan),
       price_uzs: Number(row.priceUzs),
       created_at: row.createdAt.toISOString(),
     }))

@@ -11,6 +11,8 @@ import { PAYMENT_GATEWAYS } from './payments/gateway'
 import type { IPaymentGateway } from './payments/gateway'
 import type { IPayablePurchase, IPaymentStatePatch, IPurchasePayments } from './payments/purchase-payments.port'
 import { esimoAffiliate, orderUrl } from './esim.links'
+import { clientEsim, gigabytes } from './esim.client'
+import type { IClientIssuedEsim } from './esim.client'
 import type { IEsimAffiliate } from './esim.links'
 import {
   PURCHASE_STATUSES,
@@ -57,7 +59,7 @@ export interface IEsimPurchasePayload {
   email: string
   method: string
   pay_url: string | null
-  esim: Record<string, unknown> | null
+  esim: IClientIssuedEsim | null
   created_at: string
 }
 
@@ -126,7 +128,7 @@ export class EsimService implements IPurchasePayments {
     const margin = this.margin()
 
     return plans
-      .map(plan => this.planPayload(plan, plan.retailUzs ?? retailUzs(plan.wholesaleUsd, rate, margin)))
+      .map(plan => this.planPayload(plan, plan.retailUzs ?? retailUzs(plan.wholesaleUsd, rate, margin), this.affiliate() ? plan.wholesaleUsd : 0))
       .sort((a, b) => Number(a.data_gb === null) - Number(b.data_gb === null) || a.price_uzs - b.price_uzs)
   }
 
@@ -373,15 +375,15 @@ export class EsimService implements IPurchasePayments {
     return rate
   }
 
-  private planPayload(plan: IEsimPlan, priceUzs: number): IEsimPlanPayload {
+  private planPayload(plan: IEsimPlan, priceUzs: number, priceUsd = 0): IEsimPlanPayload {
     return {
       id: plan.id,
       country: plan.country,
-      data_gb: plan.dataMb === null ? null : Math.round(plan.dataMb / 1024 * 10) / 10,
+      data_gb: gigabytes(plan.dataMb ?? null),
       days: plan.days,
-      networks: plan.networks,
+      networks: plan.networks ?? [],
       price_uzs: priceUzs,
-      price_usd: this.affiliate() ? plan.wholesaleUsd : 0,
+      price_usd: priceUsd,
     }
   }
 
@@ -402,7 +404,7 @@ export class EsimService implements IPurchasePayments {
       pay_url: awaiting && gateway
         ? gateway.startUrl({ purchaseNumber: Number(row.number), token: row.token, amountUzs: price, returnUrl: orderUrl(row.locale, row.token), locale: row.locale })
         : null,
-      esim: row.status === PurchaseStatus.Issued ? row.esim : null,
+      esim: row.status === PurchaseStatus.Issued ? clientEsim(row.esim) : null,
       created_at: row.createdAt.toISOString(),
     }
   }
