@@ -30,14 +30,18 @@ export class PhoneLoginService {
     private readonly verification: VerificationService,
   ) {}
 
+  available(): boolean {
+    return this.codes.phoneLoginOpen()
+  }
+
   async send(phone: string, locale: string, ip: string): Promise<IPhoneCodeSent> {
-    this.codes.assertOpen(CLOSED)
+    this.codes.assertOpen(phone, CLOSED)
 
     return this.codes.send('login', phone, 'login_code', locale, ip)
   }
 
   async verify(input: IPhoneVerifyInput, context: IRequestContext, ip: string): Promise<IPhoneLoginTokens> {
-    this.codes.assertOpen(CLOSED)
+    this.codes.assertOpen(input.phone, CLOSED)
 
     const codeId = await this.codes.check('login', input.phone, input.code, ip)
     const key = input.phone.slice(1)

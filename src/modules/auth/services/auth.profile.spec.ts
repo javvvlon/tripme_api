@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { HttpException } from '@nestjs/common'
 import { MemoryStore } from '~/shared/cache/cache.store'
 import { UserRole } from '~/modules/auth/contracts/auth'
@@ -169,6 +169,15 @@ beforeEach(() => {
     person('mail', { email: 'aziz@example.uz', passwordHash: 'h:secret-123', firstName: 'Aziz', phoneNumber: '+998901112233' }),
   )
 
+  build()
+})
+
+afterEach(() => {
+  delete process.env.PHONE_TEST_NUMBERS
+  delete process.env.PHONE_TEST_CODE
+})
+
+function build(): void {
   const phoneCodes = new PhoneCodeService(
     codes as never,
     { available: () => smsOpen, send: async (message: IMessage) => { sent.push(message) } },
@@ -183,7 +192,7 @@ beforeEach(() => {
     phoneCodes,
   )
   auth.onAccountDeleted(async (id) => { forgotten.push(id) })
-})
+}
 
 describe('profile after a phone sign-in', () => {
   it('says whether the account has a password', async () => {
@@ -333,5 +342,22 @@ describe('deleting an account by SMS code', () => {
     users.rows.push(person('other', { email: 'o@example.uz', passwordHash: 'h:pass-word-9', phoneNumber: '+998905556677' }))
     await auth.deleteAccount('other', { password: 'pass-word-9', code: '' }, '10.0.0.1')
     expect(users.row('other').deletedAt).not.toBeNull()
+  })
+})
+
+describe('deleting with an allowlisted test number', () => {
+  it('stores the fixed code without an SMS and deletes with it, even with SMS closed', async () => {
+    smsOpen = false
+    process.env.PHONE_TEST_NUMBERS = '998 90 000 12 34'
+    process.env.PHONE_TEST_CODE = '271828'
+    build()
+
+    expect(await auth.sendDeletionCode('phone', 'ru', '10.0.0.1')).toEqual({ sent: true, resend_in: 60, length: 6 })
+    expect(sent).toEqual([])
+
+    await auth.deleteAccount('phone', { password: '', code: '271828' }, '10.0.0.1')
+
+    expect(users.row('phone').deletedAt).not.toBeNull()
+    expect(await status(auth.sendDeletionCode('mail', 'ru', '10.0.0.1'))).toBe(503)
   })
 })

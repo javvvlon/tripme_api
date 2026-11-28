@@ -11,6 +11,7 @@ import {
   hashCode,
   isCodeShape,
   isNewProfile,
+  phoneTestMode,
   sendWindow,
 } from './phone-login.rules'
 import type { IPhoneMatch } from './phone-login.rules'
@@ -167,5 +168,20 @@ describe('new profile', () => {
     expect(isNewProfile(true, 'Aziz')).toBe(true)
     expect(isNewProfile(false, '  ')).toBe(true)
     expect(isNewProfile(false, 'Aziz')).toBe(false)
+  })
+})
+
+describe('phone test mode', () => {
+  it('reads the numbers in any written form and needs a six-digit code', () => {
+    expect(phoneTestMode({ PHONE_TEST_NUMBERS: '+998 90 000 12 34, 998900005678,901112233', PHONE_TEST_CODE: ' 271828 ' }))
+      .toEqual({ numbers: new Set(['998900001234', '998900005678', '998901112233']), code: '271828' })
+  })
+
+  it('is off without a valid code or without numbers', () => {
+    expect(phoneTestMode({ PHONE_TEST_NUMBERS: '+998900001234' })).toBeNull()
+    expect(phoneTestMode({ PHONE_TEST_NUMBERS: '+998900001234', PHONE_TEST_CODE: '12345' })).toBeNull()
+    expect(phoneTestMode({ PHONE_TEST_NUMBERS: '+998900001234', PHONE_TEST_CODE: '12a456' })).toBeNull()
+    expect(phoneTestMode({ PHONE_TEST_NUMBERS: ' , ', PHONE_TEST_CODE: '271828' })).toBeNull()
+    expect(phoneTestMode({})).toBeNull()
   })
 })

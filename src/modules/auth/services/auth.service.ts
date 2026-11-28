@@ -161,8 +161,6 @@ export class AuthService {
   async sendDeletionCode(userId: string, locale: string, ip: string): Promise<IPhoneCodeSent> {
     const user = await this.deletable(userId)
 
-    this.phoneCodes.assertOpen()
-
     return this.phoneCodes.send('delete_account', confirmedPhone(user), 'delete_code', locale, ip, userId)
   }
 

@@ -63,8 +63,8 @@ export class AuthController {
   }
 
   @Get('capabilities')
-  capabilities() {
-    return this.verification.capabilities()
+  capabilities(): { email: boolean, sms: boolean, phone_login: boolean } {
+    return { ...this.verification.capabilities(), phone_login: this.phoneLogin.available() }
   }
 
   @Post('phone/send-code')

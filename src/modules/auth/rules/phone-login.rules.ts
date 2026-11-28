@@ -115,3 +115,18 @@ export function decidePhoneLogin(matches: IPhoneMatch[], consent: boolean): Phon
 }
 
 export const isNewProfile = (created: boolean, firstName: string): boolean => created || !firstName.trim()
+
+export interface IPhoneTestMode {
+  numbers: Set<string>
+  code: string
+}
+
+export function phoneTestMode(env: NodeJS.ProcessEnv = process.env): IPhoneTestMode | null {
+  const code = env.PHONE_TEST_CODE?.trim() ?? ''
+
+  if (!CODE_SHAPE.test(code)) return null
+
+  const numbers = new Set((env.PHONE_TEST_NUMBERS ?? '').split(',').map(entry => phoneKey(entry)).filter(Boolean))
+
+  return numbers.size ? { numbers, code } : null
+}

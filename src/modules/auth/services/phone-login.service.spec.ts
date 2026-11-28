@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { HttpException } from '@nestjs/common'
 import { MemoryStore } from '~/shared/cache/cache.store'
 import { UserRole } from '~/modules/auth/contracts/auth'
@@ -134,15 +134,10 @@ async function failure(promise: Promise<unknown>): Promise<{ status: number, bod
 
 const verify = (code: string, consent = false, ip = '10.0.0.1') => service.verify({ phone: PHONE, code, consent }, {}, ip)
 
-beforeEach(() => {
-  codes = new Codes()
-  users = new Users()
-  sent = []
-  linked = []
-  smsOpen = true
-  smsFails = false
+let phoneCodes: PhoneCodeService
 
-  const phoneCodes = new PhoneCodeService(
+function build(): void {
+  phoneCodes = new PhoneCodeService(
     codes as never,
     {
       available: () => smsOpen,
@@ -160,6 +155,21 @@ beforeEach(() => {
     { issue: async () => ({ access_token: 'access', refresh_token: 'refresh' }) } as never,
     { phoneConfirmed: async (userId: string, phone: string) => { linked.push([userId, phone]) } } as never,
   )
+}
+
+beforeEach(() => {
+  codes = new Codes()
+  users = new Users()
+  sent = []
+  linked = []
+  smsOpen = true
+  smsFails = false
+  build()
+})
+
+afterEach(() => {
+  delete process.env.PHONE_TEST_NUMBERS
+  delete process.env.PHONE_TEST_CODE
 })
 
 describe('sending a sign-in code', () => {
@@ -338,5 +348,80 @@ describe('verifying a sign-in code', () => {
 
     if (first !== lastCode()) expect((await failure(verify(first, true))).status).toBe(400)
     expect((await verify(lastCode(), true)).is_new).toBe(true)
+  })
+})
+
+describe('allowlisted test numbers', () => {
+  const TEST_PHONE = '+998900005678'
+
+  const testMode = (numbers: string, code: string | undefined): void => {
+    process.env.PHONE_TEST_NUMBERS = numbers
+    if (code === undefined) delete process.env.PHONE_TEST_CODE
+    else process.env.PHONE_TEST_CODE = code
+    build()
+  }
+
+  it('stores the fixed code for a listed number without sending anything, even with SMS closed', async () => {
+    smsOpen = false
+    testMode('998 90 000 12 34, +998900005678', '271828')
+
+    expect(await service.send(TEST_PHONE, 'ru', '10.0.0.1')).toEqual({ sent: true, resend_in: 60, length: 6 })
+    expect(sent).toEqual([])
+    expect(codes.rows[0]).toMatchObject({ purpose: 'login', target: '998900005678', codeHash: hashCode('271828') })
+    expect((await service.verify({ phone: TEST_PHONE, code: '271828', consent: true }, {}, '10.0.0.1')).is_new).toBe(true)
+
+    expect((await service.send(PHONE, 'ru', '10.0.0.1')).sent).toBe(true)
+    expect(sent).toEqual([])
+  })
+
+  it('keeps the same attempts, expiry and limits for a listed number', async () => {
+    testMode('+998900005678', '271828')
+
+    await service.send(TEST_PHONE, 'ru', '10.0.0.1')
+
+    expect((await failure(service.send(TEST_PHONE, 'ru', '10.0.0.1'))).status).toBe(429)
+    expect((await failure(service.verify({ phone: TEST_PHONE, code: '000000', consent: true }, {}, '10.0.0.1'))).body.attempts_left).toBe(4)
+
+    codes.rows[0].expiresAt = new Date(Date.now() - 1000)
+    expect((await failure(service.verify({ phone: TEST_PHONE, code: '271828', consent: true }, {}, '10.0.0.1'))).status).toBe(410)
+  })
+
+  it('treats every other number exactly as before', async () => {
+    testMode('+998900005678', '271828')
+
+    await service.send('+998900009999', 'ru', '10.0.0.1')
+
+    expect(sent).toHaveLength(1)
+    expect(lastCode()).not.toBe('')
+    expect(codes.rows[0].codeHash).toBe(hashCode(lastCode()))
+
+    smsOpen = false
+    expect((await failure(service.send('+998900008888', 'ru', '10.0.0.1'))).body.code).toBe('sms_unavailable')
+  })
+
+  it('stays off when the code is missing or not six digits', async () => {
+    smsOpen = false
+
+    for (const code of [undefined, '', '12345', '1234567', 'abcdef', '12 456']) {
+      testMode('+998900005678', code)
+
+      expect(service.available(), String(code)).toBe(false)
+      expect((await failure(service.send(TEST_PHONE, 'ru', '10.0.0.1'))).status, String(code)).toBe(503)
+    }
+
+    expect(codes.rows).toEqual([])
+  })
+
+  it('opens phone sign-in when SMS is open or test mode is on', () => {
+    smsOpen = false
+    build()
+    expect(service.available()).toBe(false)
+
+    testMode('+998900005678', '271828')
+    expect(service.available()).toBe(true)
+
+    smsOpen = true
+    testMode('', '271828')
+    expect(service.available()).toBe(true)
   })
 })
