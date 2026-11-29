@@ -20,10 +20,12 @@
     "user:create": "./scripts/create-user.sh",
     "migrate:revert": "node dist/shared/database/migrate.js --revert",
     "seed:content": "node dist/modules/content/cli/seed-content.js",
-    "sms:smoke": "node dist/shared/messaging/cli/sms-smoke.js"
+    "sms:smoke": "node dist/shared/messaging/cli/sms-smoke.js",
+    "documents:privatize": "node dist/modules/orders/documents/cli/privatize-documents.js"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1119.0",
+    "@aws-sdk/s3-request-presigner": "^3.1119.0",
     "@expo-google-fonts/jetbrains-mono": "^0.4.1",
     "@expo-google-fonts/montserrat": "^0.4.2",
     "@expo-google-fonts/nunito": "^0.4.2",

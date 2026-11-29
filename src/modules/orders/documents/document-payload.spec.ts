@@ -42,6 +42,11 @@ describe('document payload', () => {
     expect(toDocumentPayload(row())).not.toHaveProperty('path')
   })
 
+  it('never hands out a stored link, even for a row still in the public bucket', () => {
+    expect(toDocumentPayload(row()).url).toBe('')
+    expect(toDocumentPayload(row({ url: '' })).url).toBe('')
+  })
+
   it('reads a size that arrived as a string', () => {
     expect(toDocumentPayload(row({ size: '31742' as never })).size).toBe(31742)
   })

@@ -142,6 +142,15 @@ export class OrdersController {
     return this.orders.issueItem(id, itemId, document?.id ?? null, viewer)
   }
 
+  @Get('documents/:id/url')
+  async documentUrl(@Param('id') id: string, @CurrentUser() claims: IAccessTokenClaims) {
+    const document = await this.documents.findOrFail(id)
+
+    await this.orders.assertVisible(document.orderId, viewerOf(claims))
+
+    return this.documents.link(document)
+  }
+
   @Delete('documents/:id')
   @HttpCode(204)
   async removeDocument(@Param('id') id: string, @CurrentUser() claims: IAccessTokenClaims): Promise<void> {

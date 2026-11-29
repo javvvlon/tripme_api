@@ -22,7 +22,7 @@ import { TravellerEntity } from './traveller.entity'
 import { travellerOf, travellerPayload } from './traveller.rules'
 import { MessagesService } from '~/modules/messages/messages.service'
 import { DocumentKind } from '~/modules/orders/order-document.entity'
-import type { IUploadedFile } from '~/shared/storage/storage.service'
+import type { ISignedUrl, IUploadedFile } from '~/shared/storage/storage.service'
 import type { ITravellerInput, ITravellerPayload } from './traveller.rules'
 
 const TASHKENT_OFFSET_MS = 5 * 60 * 60 * 1000
@@ -141,6 +141,15 @@ export class AccountService {
 
     await this.ownedOrder(userId, document.orderId)
     await this.documents.remove(documentId)
+  }
+
+  async documentLink(userId: string, documentId: string): Promise<ISignedUrl> {
+    const document = await this.documents.find(documentId)
+    const owned = document ? await this.ownedOrder(userId, document.orderId).then(() => true, () => false) : false
+
+    if (!document || !owned) throw new NotFoundException('Document not found')
+
+    return this.documents.link(document)
   }
 
   private async ownedOrder(userId: string, orderId: string): Promise<{ order: OrderEntity, lead: LeadEntity }> {

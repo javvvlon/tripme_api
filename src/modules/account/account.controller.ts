@@ -40,6 +40,11 @@ export class AccountController {
     return this.account.uploadDocument(claims.sub, id, file)
   }
 
+  @Get('documents/:id/url')
+  documentUrl(@CurrentUser() claims: IAccessTokenClaims, @Param('id') id: string) {
+    return this.account.documentLink(claims.sub, id)
+  }
+
   @Delete('documents/:id')
   @HttpCode(204)
   async removeDocument(@CurrentUser() claims: IAccessTokenClaims, @Param('id') id: string): Promise<void> {

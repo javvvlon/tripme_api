@@ -44,7 +44,7 @@ export interface IPaymentPayload {
   method: string
   paid_at: string
   note: string
-  receipt: { name: string, url: string } | null
+  receipt: { id: string, name: string } | null
   reverses: string | null
   reversed: boolean
   system: boolean
@@ -396,7 +396,7 @@ export class FinanceService {
     const summary = summarize(priced(items), ledgerOf(rows), context.depositPercent, context.legacyPaid, today.rates)
     const elevated = seesEveryone(viewer)
     const reversed = new Set(rows.map(row => row.reversesPaymentId).filter(Boolean))
-    const receipts = new Map(documents.map(document => [document.id, { name: document.name, url: document.url }]))
+    const receipts = new Map(documents.map(document => [document.id, { id: document.id, name: document.name }]))
     const names = await this.leads.namesOf(rows.map(row => row.recordedBy))
     const details = await this.systemDetails(rows.filter(row => SYSTEM_METHODS.includes(row.method)).map(row => row.id))
 

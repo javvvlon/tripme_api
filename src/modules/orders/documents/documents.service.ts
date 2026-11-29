@@ -10,10 +10,10 @@ import { esimAffiliateOn, esimoAffiliate } from '~/modules/esim/esim.links'
 import { buildDocument } from './pdf.builder'
 import type { DocumentFlavour } from './pdf.builder'
 import type { IDocumentMoney } from './document-lines'
-import type { IUploadedFile } from '~/shared/storage/storage.service'
+import type { ISignedUrl, IUploadedFile, StorageBucket } from '~/shared/storage/storage.service'
 
 /**
- * @author Javlon Khalimjonov Khalimjonov <khalimjanov2000@gmail.com>
+ * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
  */
 export const MAX_ATTACHMENT_BYTES = 15 * 1024 * 1024
 
@@ -28,7 +28,7 @@ export const ALLOWED_ATTACHMENTS = [
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
 ]
 
-const FOLDER = 'documents'
+export const DOCUMENTS_FOLDER = 'documents'
 
 export interface IDocumentPayload {
   id: string
@@ -46,11 +46,13 @@ export function toDocumentPayload(row: OrderDocumentEntity): IDocumentPayload {
     order_id: row.orderId,
     kind: row.kind,
     name: row.name,
-    url: row.url,
+    url: '',
     size: Number(row.size ?? 0),
     created_at: (row.createdAt ?? new Date()).toISOString(),
   }
 }
+
+export const storedIn = (row: Pick<OrderDocumentEntity, 'url'>): StorageBucket => (row.url ? 'public' : 'private')
 
 @Injectable()
 export class DocumentsService {
@@ -90,7 +92,7 @@ export class DocumentsService {
       )
     }
 
-    const stored = await this.storage.upload(file, FOLDER, {
+    const stored = await this.storage.uploadPrivate(file, DOCUMENTS_FOLDER, {
       allowed: ALLOWED_ATTACHMENTS,
       maxBytes: MAX_ATTACHMENT_BYTES,
     })
@@ -100,7 +102,7 @@ export class DocumentsService {
       kind,
       name: file.originalname.slice(0, 240) || 'file',
       path: stored.path,
-      url: stored.url,
+      url: '',
       size: file.size,
       createdBy: actorId,
     }))
@@ -154,19 +156,19 @@ export class DocumentsService {
     const kind = flavour === 'offer' ? DocumentKind.Offer : DocumentKind.Invoice
     const name = `${flavour === 'offer' ? 'КП' : 'Счёт'}-${order.orderNo}.pdf`
 
-    const stored = await this.storage.upload({
+    const stored = await this.storage.uploadPrivate({
       buffer: pdf,
       mimetype: 'application/pdf',
       originalname: name,
       size: pdf.length,
-    }, FOLDER, { allowed: ['application/pdf'], maxBytes: MAX_ATTACHMENT_BYTES })
+    }, DOCUMENTS_FOLDER, { allowed: ['application/pdf'], maxBytes: MAX_ATTACHMENT_BYTES })
 
     const saved = await this.documents.save(this.documents.create({
       orderId,
       kind,
       name,
       path: stored.path,
-      url: stored.url,
+      url: '',
       size: pdf.length,
       createdBy: actorId,
     }))
@@ -188,6 +190,18 @@ export class DocumentsService {
     return this.documents.findOne({ where: { id } })
   }
 
+  async findOrFail(id: string): Promise<OrderDocumentEntity> {
+    const document = await this.find(id)
+
+    if (!document) throw new NotFoundException('Document not found')
+
+    return document
+  }
+
+  async link(document: OrderDocumentEntity): Promise<ISignedUrl> {
+    return this.storage.signedUrl(document.path, storedIn(document))
+  }
+
   async remove(id: string): Promise<void> {
     const document = await this.documents.findOne({ where: { id } })
 
@@ -196,7 +210,9 @@ export class DocumentsService {
     await this.documents.delete({ id })
 
     try {
-      await this.storage.remove(document.url)
+      await this.storage.removeObject(document.path, storedIn(document))
+
+      if (storedIn(document) === 'private') await this.storage.removeObject(document.path, 'public')
     }
     catch (error) {
       this.logger.warn(`could not remove ${document.path}: ${String(error)}`)
