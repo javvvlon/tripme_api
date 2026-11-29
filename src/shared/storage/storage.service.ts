@@ -55,6 +55,7 @@ export class StorageService {
   private readonly bucket = process.env.SUPABASE_BUCKET ?? 'tripme_content'
   private readonly privateBucket = process.env.SUPABASE_PRIVATE_BUCKET ?? 'tripme_documents'
   private readonly endpoint = process.env.SUPABASE_S3_ENDPOINT
+  private readonly signingEndpoint = process.env.SUPABASE_S3_PUBLIC_ENDPOINT?.trim() || process.env.SUPABASE_S3_ENDPOINT
   private readonly region = process.env.SUPABASE_S3_REGION ?? 'ap-southeast-1'
   private readonly accessKeyId = process.env.SUPABASE_S3_ACCESS_KEY_ID
   private readonly secretAccessKey = process.env.SUPABASE_S3_SECRET_ACCESS_KEY
@@ -111,7 +112,7 @@ export class StorageService {
     if (this.signer) return this.signer
 
     this.signer = new S3Client({
-      endpoint: this.endpoint,
+      endpoint: this.signingEndpoint,
       region: this.region,
       credentials: { accessKeyId: this.accessKeyId!, secretAccessKey: this.secretAccessKey! },
       forcePathStyle: true,

@@ -7,7 +7,7 @@ import { ALLOWED_ATTACHMENTS, MAX_ATTACHMENT_BYTES } from '~/modules/orders/docu
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
  */
 const KEYS = [
-  'SUPABASE_S3_ENDPOINT', 'SUPABASE_S3_REGION', 'SUPABASE_S3_ACCESS_KEY_ID', 'SUPABASE_S3_SECRET_ACCESS_KEY',
+  'SUPABASE_S3_ENDPOINT', 'SUPABASE_S3_PUBLIC_ENDPOINT', 'SUPABASE_S3_REGION', 'SUPABASE_S3_ACCESS_KEY_ID', 'SUPABASE_S3_SECRET_ACCESS_KEY',
   'SUPABASE_BUCKET', 'SUPABASE_PRIVATE_BUCKET', 'SUPABASE_URL', 'DATABASE_URL',
 ] as const
 
@@ -48,6 +48,27 @@ describe('signed document URLs', () => {
 
     expect(expires - before).toBeGreaterThanOrEqual(SIGNED_URL_TTL_SECONDS * 1000)
     expect(expires - Date.now()).toBeLessThanOrEqual(SIGNED_URL_TTL_SECONDS * 1000)
+  })
+
+  it('signs for the public endpoint when the store sits on a private network', async () => {
+    process.env.SUPABASE_S3_ENDPOINT = 'http://garage:3900'
+    process.env.SUPABASE_S3_REGION = 'garage'
+    process.env.SUPABASE_S3_PUBLIC_ENDPOINT = 'https://files.tripme.uz'
+    process.env.SUPABASE_PRIVATE_BUCKET = 'tripme-documents'
+
+    const parsed = new URL((await new StorageService().signedUrl('documents/abc.pdf')).url)
+
+    expect(parsed.origin).toBe('https://files.tripme.uz')
+    expect(parsed.pathname).toBe('/tripme-documents/documents/abc.pdf')
+    expect(parsed.searchParams.get('X-Amz-Credential')).toContain('/garage/s3/aws4_request')
+  })
+
+  it('keeps signing for the S3 endpoint when no public endpoint is set', async () => {
+    process.env.SUPABASE_S3_PUBLIC_ENDPOINT = '  '
+
+    const parsed = new URL((await new StorageService().signedUrl('documents/abc.pdf')).url)
+
+    expect(parsed.origin).toBe('https://ref.storage.supabase.co')
   })
 
   it('never hands out the public object URL or the secret key', async () => {
