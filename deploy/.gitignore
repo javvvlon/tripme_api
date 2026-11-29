@@ -1,0 +1,5 @@
+# Server-only files: never commit them even if someone creates them here.
+.env
+backup.env
+backups/
+local/.env*

@@ -1,0 +1,36 @@
+# Garage: single-node S3-compatible storage for the API's uploads.
+# Secrets are not in this file: rpc_secret, admin_token and metrics_token come
+# from GARAGE_RPC_SECRET / GARAGE_ADMIN_TOKEN / GARAGE_METRICS_TOKEN in .env.
+
+metadata_dir = "/var/lib/garage/meta"
+data_dir = "/var/lib/garage/data"
+
+# SQLite survives an unclean shutdown better than LMDB; at our object count
+# (thousands, not millions) its speed is irrelevant.
+db_engine = "sqlite"
+metadata_auto_snapshot_interval = "24h"
+
+# One node, one copy. Durability comes from the nightly off-server mirror.
+replication_factor = 1
+consistency_mode = "consistent"
+
+# Images and PDFs are already compressed; zstd would only burn CPU.
+compression_level = "none"
+
+rpc_bind_addr = "0.0.0.0:3901"
+rpc_public_addr = "127.0.0.1:3901"
+
+[s3_api]
+s3_region = "garage"
+api_bind_addr = "0.0.0.0:3900"
+root_domain = ".s3.garage.internal"
+
+# Public reads go through Caddy to this website endpoint. The S3 API itself
+# never answers anonymous requests.
+[s3_web]
+bind_addr = "0.0.0.0:3902"
+root_domain = ".web.garage.internal"
+index = "index.html"
+
+[admin]
+api_bind_addr = "0.0.0.0:3903"

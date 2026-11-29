@@ -1,0 +1,14 @@
+# Nightly TripMe backup (database dump, storage mirror, off-server push).
+# Installed by bootstrap.sh; logs: journalctl -u tripme-backup
+[Unit]
+Description=TripMe nightly backup
+Wants=network-online.target docker.service
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+Environment=TRIPME_DIR=/opt/tripme
+ExecStart=/opt/tripme/backup.sh
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=2h

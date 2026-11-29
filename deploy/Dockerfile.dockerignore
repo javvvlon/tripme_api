@@ -1,0 +1,9 @@
+# Allowlist: BuildKit uses this file instead of the root .dockerignore when
+# building with -f deploy/Dockerfile. Everything not listed stays out,
+# including .env, .demo-run/ and node_modules.
+*
+!package.json
+!package-lock.json
+!tsconfig.json
+!src/
+src/**/*.spec.ts

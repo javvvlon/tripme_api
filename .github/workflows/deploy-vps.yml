@@ -1,0 +1,142 @@
+# Build the API image, push it to GHCR, and release it on the Uzbekistan VPS.
+#
+# Manual only until cutover: Railway still deploys every push to main, and
+# running both on push would point two APIs at two databases. To switch to
+# push deploys after cutover, uncomment the "push" block below (see
+# deploy/MIGRATION.md, step 12).
+#
+# Secrets (Settings -> Secrets and variables -> Actions):
+#   VPS_HOST         IP or hostname of the VPS
+#   VPS_USER         deploy
+#   VPS_SSH_KEY      private key of ~/.ssh/tripme_vps_deploy (whole file)
+#   VPS_KNOWN_HOSTS  output of: ssh-keyscan -t ed25519 <VPS_HOST>
+# Optional repository variable:
+#   VPS_HEALTH_URL   e.g. https://api.tripme.uz/api/v1/health, checked from
+#                    GitHub after the release (leave unset before cutover)
+
+name: Deploy API to VPS
+
+on:
+  workflow_dispatch:
+    inputs:
+      migrate:
+        description: Run database migrations before switching
+        type: boolean
+        default: true
+  # push:
+  #   branches: [main]
+
+concurrency:
+  group: deploy-vps
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      image: ${{ steps.meta.outputs.image }}
+      tag: ${{ steps.meta.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: meta
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/tripme_api"
+          {
+            echo "image=$image"
+            echo "tag=sha-$GITHUB_SHA"
+            echo "tags<<EOF"
+            echo "$image:sha-$GITHUB_SHA"
+            if [ "$GITHUB_REF" = refs/heads/main ]; then echo "$image:main"; fi
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/Dockerfile
+          platforms: linux/amd64
+          push: true
+          provenance: false
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      IMAGE: ${{ needs.build.outputs.image }}
+      TAG: ${{ needs.build.outputs.tag }}
+      VPS_HOST: ${{ secrets.VPS_HOST }}
+      VPS_USER: ${{ secrets.VPS_USER }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: SSH setup
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          # One multiplexed connection for every step below.
+          cat > ~/.ssh/config <<EOF
+          Host vps
+            HostName $VPS_HOST
+            User $VPS_USER
+            IdentityFile ~/.ssh/deploy_key
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+            ControlMaster auto
+            ControlPath ~/.ssh/cm-%C
+            ControlPersist 10m
+            ServerAliveInterval 30
+          EOF
+          ssh vps true
+
+      - name: Upload stack files
+        run: |
+          rsync -rltE --delete \
+            --include='/docker-compose.yml' --include='/backup.sh' --include='/*.example' --include='/*.md' \
+            --include='/caddy/***' --include='/garage/***' --include='/scripts/***' --include='/systemd/***' \
+            --exclude='*' deploy/ vps:/opt/tripme/
+
+      - name: Log the VPS in to GHCR (the token expires with this job)
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_USER: ${{ github.actor }}
+        run: printf '%s' "$GHCR_TOKEN" | ssh vps "docker login ghcr.io -u '$GHCR_USER' --password-stdin" >/dev/null
+
+      - name: Release
+        env:
+          SKIP_MIGRATIONS: ${{ github.event_name == 'workflow_dispatch' && !inputs.migrate && '1' || '0' }}
+        run: |
+          ssh vps "cd /opt/tripme && grep -q '^API_IMAGE=$IMAGE\$' .env || { echo 'API_IMAGE in /opt/tripme/.env must be $IMAGE'; exit 1; }"
+          ssh vps "cd /opt/tripme && DEPLOY_SKIP_MIGRATIONS=$SKIP_MIGRATIONS scripts/deploy.sh '$TAG'"
+
+      - name: External health check
+        if: vars.VPS_HEALTH_URL != ''
+        run: curl -fsS --retry 5 --retry-delay 3 --max-time 10 "${{ vars.VPS_HEALTH_URL }}"
+
+      - name: Log out of GHCR
+        if: always()
+        run: ssh vps "docker logout ghcr.io" >/dev/null 2>&1 || true

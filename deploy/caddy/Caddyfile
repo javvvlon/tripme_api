@@ -1,0 +1,126 @@
+# TripMe edge: TLS, security headers, compression, and three routes.
+#   {API_HOSTS}   /api/*                               -> api:3001
+#   {API_HOSTS}   /storage/v1/object/public/<bucket>/* -> Garage website endpoint
+#   {FILES_HOSTS} signed GET/HEAD only                 -> Garage S3 API
+# The storage path keeps the shape Supabase used, so stored URLs only need
+# their origin and bucket swapped (see scripts/rewrite-storage-urls.sql).
+#
+# API_HOSTS is a comma-separated list. Add api.tripme.uz only once its DNS
+# points here, otherwise Caddy keeps failing ACME for it (MIGRATION.md).
+#
+# Incoming X-Forwarded-For is discarded (no trusted_proxies), so the API's
+# clientIp() sees the real peer address. Keep it that way unless a CDN is
+# put in front.
+{
+	email {$ACME_EMAIL}
+	http_port {$HTTP_PORT:80}
+	https_port {$HTTPS_PORT:443}
+}
+
+(security_headers) {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+		-Server
+		-X-Powered-By
+	}
+}
+
+{$API_HOSTS} {
+	import security_headers
+
+	# JSON is most of the traffic, and Vercel reaches us over the 30 Mbit/s
+	# international link. text/event-stream is left out on purpose.
+	encode {
+		zstd
+		gzip 5
+		match {
+			header Content-Type application/json*
+			header Content-Type text/plain*
+			header Content-Type text/html*
+			header Content-Type text/css*
+			header Content-Type application/javascript*
+			header Content-Type image/svg+xml*
+		}
+	}
+
+	log {
+		output stdout
+		format filter {
+			wrap json
+			fields {
+				request>uri query {
+					replace key REDACTED
+					replace token REDACTED
+				}
+				request>headers>X-Telegram-Bot-Api-Secret-Token delete
+			}
+		}
+	}
+
+	handle_path /storage/v1/object/public/{$STORAGE_BUCKET}/* {
+		header Access-Control-Allow-Origin "*"
+		reverse_proxy garage:3902 {
+			header_up Host {$STORAGE_BUCKET}.web.garage.internal
+			header_down -X-Amz-Request-Id
+		}
+	}
+
+	handle /api/* {
+		request_body {
+			max_size 20MB
+		}
+		header Content-Security-Policy "default-src 'none'; frame-ancestors 'none'"
+		# During a deploy the api container is briefly absent; hold requests
+		# for up to 30 s instead of answering 502.
+		reverse_proxy api:3001 {
+			lb_try_duration 30s
+			lb_try_interval 250ms
+		}
+	}
+
+	handle {
+		respond "Not found" 404
+	}
+}
+
+# Order documents live in a private bucket. The API hands out five-minute
+# presigned GET links for this host (SUPABASE_S3_PUBLIC_ENDPOINT); Caddy keeps
+# the Host header, which SigV4 signs, and lets nothing else reach the S3 API.
+# Garage still checks every signature; unsigned or tampered requests get 403.
+{$FILES_HOSTS} {
+	import security_headers
+
+	log {
+		output stdout
+		format filter {
+			wrap json
+			fields {
+				request>uri query {
+					replace X-Amz-Signature REDACTED
+					replace X-Amz-Credential REDACTED
+				}
+			}
+		}
+	}
+
+	@signed {
+		method GET HEAD
+		query X-Amz-Signature=*
+	}
+
+	handle @signed {
+		header Cache-Control "private, no-store"
+		reverse_proxy garage:3900 {
+			header_down -X-Amz-Request-Id
+			header_down -X-Amz-Id-2
+		}
+	}
+
+	handle {
+		respond "Forbidden" 403
+	}
+}
