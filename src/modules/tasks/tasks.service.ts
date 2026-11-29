@@ -1,6 +1,6 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
-import { In, Repository } from 'typeorm'
+import { In, IsNull, Repository } from 'typeorm'
 import { UserEntity } from '~/modules/auth/entities'
 import { STAFF_ROLES, seesEveryone } from '~/modules/leads/lead.access'
 import type { IViewer } from '~/modules/leads/lead.access'
@@ -14,6 +14,7 @@ import {
   changesOf,
   commentOf,
   isOverdue,
+  parentProblem,
   tashkentToday,
   taskKey,
 } from './tasks.rules'
@@ -22,6 +23,17 @@ import type { ITaskChanges, ITaskInput } from './tasks.rules'
 export interface IPerson {
   uuid: string
   name: string
+}
+
+export interface ITaskRef {
+  uuid: string
+  key: string
+  title: string
+}
+
+export interface ISubtaskCount {
+  total: number
+  done: number
 }
 
 export interface ITaskPayload {
@@ -35,6 +47,8 @@ export interface ITaskPayload {
   author: IPerson | null
   due_on: string | null
   labels: string[]
+  parent: ITaskRef | null
+  subtasks: ISubtaskCount
   overdue: boolean
   comments: number
   completed_at: string | null
@@ -59,6 +73,8 @@ export interface ITaskQuery {
   assignee?: string
   mine?: string
   archived?: string
+  top?: string
+  parent?: string
 }
 
 export interface ITaskSummary {
@@ -99,6 +115,19 @@ export class TasksService {
     if (query.mine === '1') builder.andWhere('t.assignee_id = :me', { me: viewer.id })
     if (query.status && TASK_STATUSES.includes(query.status)) builder.andWhere('t.status = :status', { status: query.status })
 
+    if (query.top === '1') {
+      builder.andWhere(
+        `(t.parent_id is null or not exists (
+          select 1 from tasks p where p.id = t.parent_id
+            and ${query.archived === '1' ? 'p.archived_at is not null' : 'p.archived_at is null'}
+            and (:everyone or p.assignee_id = :me or p.author_id = :me)
+            ${query.mine === '1' ? 'and p.assignee_id = :me' : ''}
+        ))`,
+        { everyone: seesEveryone(viewer), me: viewer.id },
+      )
+    }
+    if (query.parent && /^[0-9a-f-]{36}$/i.test(query.parent)) builder.andWhere('t.parent_id = :parent', { parent: query.parent })
+
     if (query.assignee === 'none') builder.andWhere('t.assignee_id is null')
     else if (query.assignee) builder.andWhere('t.assignee_id = :assignee', { assignee: query.assignee })
 
@@ -131,21 +160,27 @@ export class TasksService {
          count(*) filter (where status <> 'done' and due_on < $2)::int as overdue,
          count(*) filter (where status <> 'done' and due_on = $2)::int as due_today,
          count(*) filter (where status = 'review')::int as review
-       from tasks where assignee_id = $1 and archived_at is null`,
+       from tasks t where t.assignee_id = $1 and t.archived_at is null
+         and (t.parent_id is null or not exists (
+           select 1 from tasks p where p.id = t.parent_id and p.archived_at is null and p.assignee_id = $1
+         ))`,
       [viewer.id, today],
     )
 
     return { open: row?.open ?? 0, overdue: row?.overdue ?? 0, due_today: row?.due_today ?? 0, review: row?.review ?? 0 }
   }
 
-  async one(id: string, viewer: IViewer): Promise<ITaskPayload & { events: ITaskEventPayload[] }> {
+  async one(id: string, viewer: IViewer): Promise<ITaskPayload & { children: ITaskPayload[], events: ITaskEventPayload[] }> {
     const task = await this.visible(id, viewer)
     const [payload] = await this.payloads([task])
+    const childRows = await this.tasks.find({ where: { parentId: task.id, archivedAt: IsNull() }, order: { taskNo: 'ASC' } })
+    const children = await this.payloads(childRows.filter(child => canSeeTask(viewer, child)))
     const events = await this.events.find({ where: { taskId: task.id }, order: { createdAt: 'ASC' } })
     const people = await this.people(events.map(event => event.actorId))
 
     return {
       ...payload!,
+      children,
       events: events.map(event => ({
         uuid: event.id,
         kind: event.kind,
@@ -164,6 +199,8 @@ export class TasksService {
 
     await this.checkAssignee(viewer, assigneeId)
 
+    if (changes.parentId) await this.checkParent(null, changes.parentId, viewer)
+
     const status = changes.status ?? TaskStatus.Todo
     const task = await this.tasks.save(this.tasks.create({
       title: changes.title!,
@@ -174,6 +211,7 @@ export class TasksService {
       authorId: viewer.id,
       dueOn: changes.dueOn ?? null,
       labels: changes.labels ?? [],
+      parentId: changes.parentId ?? null,
       completedAt: status === TaskStatus.Done ? new Date() : null,
     }))
 
@@ -193,7 +231,17 @@ export class TasksService {
 
     if (changes.assigneeId !== undefined && changes.assigneeId !== task.assigneeId) await this.checkAssignee(viewer, changes.assigneeId)
 
+    const parentChanged = changes.parentId !== undefined && changes.parentId !== task.parentId
+
+    if (parentChanged && changes.parentId) await this.checkParent(task.id, changes.parentId, viewer)
+
     const log = this.diff(task, changes)
+
+    if (parentChanged) {
+      const keys = await this.keysOf([task.parentId, changes.parentId ?? null])
+
+      log.push({ kind: TaskEventKind.Parent, from: task.parentId ? keys.get(task.parentId) ?? null : null, to: changes.parentId ? keys.get(changes.parentId) ?? null : null })
+    }
 
     Object.assign(task, {
       ...(changes.title !== undefined ? { title: changes.title } : {}),
@@ -202,6 +250,7 @@ export class TasksService {
       ...(changes.assigneeId !== undefined ? { assigneeId: changes.assigneeId } : {}),
       ...(changes.dueOn !== undefined ? { dueOn: changes.dueOn } : {}),
       ...(changes.labels !== undefined ? { labels: changes.labels } : {}),
+      ...(parentChanged ? { parentId: changes.parentId ?? null } : {}),
     })
 
     if (changes.status !== undefined && changes.status !== task.status) {
@@ -257,11 +306,24 @@ export class TasksService {
       return same!
     }
 
-    task.archivedAt = archived ? new Date() : null
-    task.updatedAt = new Date()
+    const now = new Date()
+    const children = await this.tasks.find({
+      where: archived ? { parentId: task.id, archivedAt: IsNull() } : { parentId: task.id, archivedAt: task.archivedAt! },
+    })
+
+    task.archivedAt = archived ? now : null
+    task.updatedAt = now
 
     await this.tasks.save(task)
     await this.record(task.id, archived ? TaskEventKind.Archived : TaskEventKind.Restored, { actorId: viewer.id })
+
+    for (const child of children) {
+      child.archivedAt = archived ? now : null
+      child.updatedAt = now
+
+      await this.tasks.save(child)
+      await this.record(child.id, archived ? TaskEventKind.Archived : TaskEventKind.Restored, { actorId: viewer.id })
+    }
 
     const [payload] = await this.payloads([task])
 
@@ -288,6 +350,24 @@ export class TasksService {
     const user = await this.users.findOne({ where: { id: assigneeId }, select: { id: true, role: true, archivedAt: true } })
 
     if (!user || !STAFF_ROLES.includes(user.role) || user.archivedAt) throw new BadRequestException('Choose an active team member')
+  }
+
+  private async checkParent(taskId: string | null, parentId: string, viewer: IViewer): Promise<void> {
+    const parent = await this.tasks.findOne({ where: { id: parentId } })
+    const hasChildren = taskId ? (await this.tasks.count({ where: { parentId: taskId } })) > 0 : false
+    const problem = parentProblem(taskId, parent && canSeeTask(viewer, parent) ? parent : null, hasChildren)
+
+    if (problem) throw new BadRequestException(problem)
+  }
+
+  private async keysOf(ids: Array<string | null>): Promise<Map<string, string>> {
+    const wanted = [...new Set(ids.filter((id): id is string => Boolean(id)))]
+
+    if (!wanted.length) return new Map()
+
+    const rows = await this.tasks.find({ where: { id: In(wanted) }, select: { id: true, taskNo: true } })
+
+    return new Map(rows.map(row => [row.id, taskKey(row.taskNo)]))
   }
 
   private async visible(id: string, viewer: IViewer): Promise<TaskEntity> {
@@ -332,6 +412,17 @@ export class TasksService {
       [rows.map(row => row.id)],
     )
     const commentCount = new Map(counts.map(row => [row.task_id, row.n]))
+    const subtaskRows: Array<{ parent_id: string, total: number, done: number }> = await this.tasks.query(
+      `select parent_id, count(*)::int as total, count(*) filter (where status = 'done')::int as done
+         from tasks where parent_id = any($1) and archived_at is null group by parent_id`,
+      [rows.map(row => row.id)],
+    )
+    const subtasks = new Map(subtaskRows.map(row => [row.parent_id, { total: row.total, done: row.done }]))
+    const parentIds = [...new Set(rows.map(row => row.parentId).filter((id): id is string => Boolean(id)))]
+    const parentRows = parentIds.length
+      ? await this.tasks.find({ where: { id: In(parentIds) }, select: { id: true, taskNo: true, title: true } })
+      : []
+    const parents = new Map(parentRows.map(row => [row.id, { uuid: row.id, key: taskKey(row.taskNo), title: row.title }]))
     const today = tashkentToday()
 
     return rows.map(row => ({
@@ -345,6 +436,8 @@ export class TasksService {
       author: people.get(row.authorId) ?? null,
       due_on: row.dueOn,
       labels: row.labels ?? [],
+      parent: row.parentId ? parents.get(row.parentId) ?? null : null,
+      subtasks: subtasks.get(row.id) ?? { total: 0, done: 0 },
       overdue: isOverdue(row.dueOn, row.status, today),
       comments: commentCount.get(row.id) ?? 0,
       completed_at: row.completedAt?.toISOString() ?? null,

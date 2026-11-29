@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { UserRole } from '~/modules/auth/contracts/auth'
-import { canAssignTo, canSeeTask, changesOf, commentOf, isOverdue, labelsOf, taskKey, tashkentToday } from './tasks.rules'
+import { canAssignTo, canSeeTask, changesOf, commentOf, isOverdue, labelsOf, parentProblem, taskKey, tashkentToday } from './tasks.rules'
 
 /**
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
@@ -62,5 +62,27 @@ describe('task helpers', () => {
     expect(isOverdue('2026-10-20', 'done', '2026-10-21')).toBe(false)
     expect(isOverdue(null, 'todo', '2026-10-21')).toBe(false)
     expect(tashkentToday(new Date('2026-10-21T20:30:00Z'))).toBe('2026-10-22')
+  })
+})
+
+describe('subtasks', () => {
+  const parent = { id: '11111111-1111-4111-8111-111111111111', parentId: null, archivedAt: null }
+
+  it('reads the parent from input and clears it with null or an empty string', () => {
+    expect(changesOf({ parent_id: parent.id }, false).parentId).toBe(parent.id)
+    expect(changesOf({ parent_id: null }, false).parentId).toBeNull()
+    expect(changesOf({ parent_id: '' }, false).parentId).toBeNull()
+    expect(changesOf({}, false).parentId).toBeUndefined()
+    expect(() => changesOf({ parent_id: 'TM-83' }, false)).toThrow()
+  })
+
+  it('keeps subtasks one level deep', () => {
+    expect(parentProblem('22222222-2222-4222-8222-222222222222', parent, false)).toBeNull()
+    expect(parentProblem(null, parent, false)).toBeNull()
+    expect(parentProblem(null, null, false)).toMatch(/not found/)
+    expect(parentProblem(parent.id, parent, false)).toMatch(/own parent/)
+    expect(parentProblem(null, { ...parent, parentId: 'x' }, false)).toMatch(/subtasks of its own/)
+    expect(parentProblem('22222222-2222-4222-8222-222222222222', parent, true)).toMatch(/cannot become a subtask/)
+    expect(parentProblem(null, { ...parent, archivedAt: new Date() }, false)).toMatch(/Restore/)
   })
 })

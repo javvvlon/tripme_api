@@ -35,8 +35,10 @@ export class TasksController {
     @Query('assignee') assignee?: string,
     @Query('mine') mine?: string,
     @Query('archived') archived?: string,
+    @Query('top') top?: string,
+    @Query('parent') parent?: string,
   ) {
-    return this.tasks.list({ q, status, assignee, mine, archived }, viewerOf(claims))
+    return this.tasks.list({ q, status, assignee, mine, archived, top, parent }, viewerOf(claims))
   }
 
   @Get(':id')

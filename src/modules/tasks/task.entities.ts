@@ -38,6 +38,10 @@ export class TaskEntity {
   @Column({ type: 'text', array: true, default: () => `'{}'` })
   labels!: string[]
 
+  @Index()
+  @Column({ name: 'parent_id', type: 'uuid', nullable: true })
+  parentId!: string | null
+
   @Column({ name: 'completed_at', type: 'timestamptz', nullable: true })
   completedAt!: Date | null
 

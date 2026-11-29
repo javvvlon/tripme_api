@@ -34,6 +34,7 @@ export enum TaskEventKind {
   Comment = 'comment',
   Archived = 'archived',
   Restored = 'restored',
+  Parent = 'parent',
 }
 
 export const TASK_KEY_PREFIX = 'TM'
@@ -59,6 +60,7 @@ export interface ITaskInput {
   assignee_id?: unknown
   due_on?: unknown
   labels?: unknown
+  parent_id?: unknown
 }
 
 export interface ITaskChanges {
@@ -69,6 +71,13 @@ export interface ITaskChanges {
   assigneeId?: string | null
   dueOn?: string | null
   labels?: string[]
+  parentId?: string | null
+}
+
+export interface IParentCandidate {
+  id: string
+  parentId: string | null
+  archivedAt: Date | null
 }
 
 export const taskKey = (taskNo: string | number): string => `${TASK_KEY_PREFIX}-${taskNo}`
@@ -80,6 +89,8 @@ export const canAssignTo = (viewer: IViewer, assigneeId: string | null): boolean
   seesEveryone(viewer) || assigneeId === viewer.id
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 const clean = (value: unknown, limit: number): string => (typeof value === 'string' ? value.trim().slice(0, limit) : '')
 
@@ -136,7 +147,25 @@ export function changesOf(input: ITaskInput, creating: boolean): ITaskChanges {
 
   if (input.labels !== undefined) changes.labels = labelsOf(input.labels)
 
+  if (input.parent_id !== undefined) {
+    const parent = typeof input.parent_id === 'string' ? input.parent_id.trim() : ''
+
+    if (parent && !UUID.test(parent)) throw new BadRequestException('Unknown parent task')
+
+    changes.parentId = parent || null
+  }
+
   return changes
+}
+
+export function parentProblem(taskId: string | null, parent: IParentCandidate | null, hasChildren: boolean): string | null {
+  if (!parent) return 'Parent task not found'
+  if (taskId && parent.id === taskId) return 'A task cannot be its own parent'
+  if (parent.parentId) return 'A subtask cannot have subtasks of its own'
+  if (parent.archivedAt) return 'Restore the parent task first'
+  if (hasChildren) return 'A task with subtasks cannot become a subtask'
+
+  return null
 }
 
 export function commentOf(value: unknown): string {
