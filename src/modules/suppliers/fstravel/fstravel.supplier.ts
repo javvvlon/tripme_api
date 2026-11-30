@@ -10,11 +10,13 @@ import type { SupplierRef } from '~/modules/search/contracts/search'
  */
 @Injectable()
 export class FstravelSupplier extends SamoSupplier {
-  readonly ref: SupplierRef = { id: 'fstravel', name: 'FUN&SUN Asia' }
+  readonly ref: SupplierRef = { id: 'fstravel', name: 'iTour' }
 
   readonly access: SupplierAccess = 'undocumented'
 
   protected readonly baseUrl = 'https://b2b.fstravel.asia/search_tour'
+
+  protected override readonly linkUrl = 'https://b2b.itour.travel/search_tour'
 
   override readonly capabilities: SupplierCapabilities = {
     ...SAMO_CAPABILITIES,

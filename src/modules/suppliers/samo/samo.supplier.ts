@@ -59,6 +59,7 @@ export const SAMO_CAPABILITIES: SupplierCapabilities = {
 
 export abstract class SamoSupplier extends BaseSupplier<SamoQuery, SamoRow> {
   protected abstract readonly baseUrl: string
+  protected readonly linkUrl?: string
   protected abstract readonly constants: Record<string, string>
 
   readonly capabilities: SupplierCapabilities = SAMO_CAPABILITIES
@@ -396,7 +397,8 @@ export abstract class SamoSupplier extends BaseSupplier<SamoQuery, SamoRow> {
   protected map(row: SamoRow, criteria: SearchCriteria): Offer | null {
     if (criteria.mode === 'hotels' && isTransferOnly(row.hotelName)) return null
 
-    const base = isProductMode(criteria.mode) ? moduleUrl(this.baseUrl, criteria.mode) : this.baseUrl
+    const link = this.linkUrl ?? this.baseUrl
+    const base = isProductMode(criteria.mode) ? moduleUrl(link, criteria.mode) : link
     const offer = mapSamoRow(row, criteria, this.ref, base)
 
     return offer ? this.withUzs(this.withConvertedPrice(offer, criteria)) : null
