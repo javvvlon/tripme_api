@@ -7,6 +7,7 @@ import { OrderEventEntity } from '~/modules/orders/order-event.entity'
 import { UserEntity } from '~/modules/auth/entities'
 import { DocumentsService } from '~/modules/orders/documents/documents.service'
 import type { IDocumentPayload } from '~/modules/orders/documents/documents.service'
+import { withoutSupplier } from '~/shared/helpers/brand'
 import { LEAD_PREFIX, ORDER_PREFIX, reference } from '~/shared/helpers/reference'
 import { phoneKey } from '~/shared/helpers/phone'
 import { OrdersService } from '~/modules/orders/orders.service'
@@ -203,7 +204,7 @@ export class AccountService {
 
     return {
       ...this.toPayload(row, managers),
-      services: money.lines,
+      services: money.lines.map(line => ({ ...line, title: withoutSupplier(line.title, [row.supplierName]) })),
       total_uzs: money.totalUzs,
       received_uzs: money.receivedUzs,
       balance_uzs: money.balanceUzs,
@@ -217,7 +218,7 @@ export class AccountService {
         to: event.toStatus,
         at: event.createdAt.toISOString(),
       })),
-      documents,
+      documents: documents.map(document => ({ ...document, name: withoutSupplier(document.name, [row.supplierName]) })),
     }
   }
 
@@ -241,7 +242,7 @@ export class AccountService {
       ref: reference(LEAD_PREFIX, Number(row.orderId ?? 0), row.createdAt),
       status: row.status,
       destination: row.destination ?? '',
-      hotel_name: row.hotelName ?? '',
+      hotel_name: withoutSupplier(row.hotelName ?? '', [row.supplierName]),
       check_in: row.checkIn ?? null,
       nights: row.nights ?? 0,
       orders: byLead.get(row.id) ?? 0,
@@ -349,8 +350,8 @@ export class AccountService {
       ref: reference(ORDER_PREFIX, Number(row.orderNo ?? 0), row.createdAt),
       status: row.status,
       country: row.country ?? '',
-      hotel_name: row.hotelName ?? '',
-      supplier_name: row.supplierName ?? '',
+      hotel_name: withoutSupplier(row.hotelName ?? '', [row.supplierName]),
+      supplier_name: '',
       check_in: row.checkIn,
       return_date: row.returnDate,
       nights: row.nights ?? 0,

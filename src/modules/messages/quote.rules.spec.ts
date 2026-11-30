@@ -45,6 +45,6 @@ describe('decide', () => {
 
 describe('decisionReply', () => {
   it('speaks the language of the offer', () => {
-    expect(decisionReply('en', variants[0]!, 'accepted')).toBe('✅ Variant 1 works for me: Liman Hotel 3*')
+    expect(decisionReply('en', variants[0]!, 'accepted')).toBe('Option 1 works for me: Liman Hotel 3*')
   })
 })

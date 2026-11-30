@@ -76,9 +76,9 @@ export function decide(data: IQuoteData, n: number, decision: VariantDecision, a
 }
 
 const REPLIES: Record<string, Record<VariantDecision, string>> = {
-  ru: { accepted: '✅ Вариант {n} подходит: {title}', declined: '✖ Вариант {n} не подходит: {title}' },
-  uz: { accepted: '✅ {n}-variant mos keladi: {title}', declined: '✖ {n}-variant mos kelmaydi: {title}' },
-  en: { accepted: '✅ Variant {n} works for me: {title}', declined: '✖ Variant {n} does not work for me: {title}' },
+  ru: { accepted: 'Вариант {n} подходит: {title}', declined: 'Вариант {n} не подходит: {title}' },
+  uz: { accepted: '{n}-variant mos keladi: {title}', declined: '{n}-variant mos kelmaydi: {title}' },
+  en: { accepted: 'Option {n} works for me: {title}', declined: 'Option {n} does not work for me: {title}' },
 }
 
 export function decisionReply(locale: string, variant: IQuoteVariant, decision: VariantDecision): string {

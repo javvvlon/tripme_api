@@ -160,10 +160,10 @@ describe('texts submitted to Eskiz for moderation', () => {
     }
   })
 
-  it('keeps the email body for a password reset as it was', () => {
+  it('keeps the email body for a password reset apart from the SMS text', () => {
     expect(messageText('reset_code', 'ru', { code: '482913' })).toEqual({
       subject: 'Сброс пароля TripMe',
-      text: 'Код для нового пароля: 482913. Если это были не вы — просто проигнорируйте.',
+      text: 'Код для нового пароля: 482913. Если вы не запрашивали смену пароля, ничего делать не нужно.',
     })
   })
 })
