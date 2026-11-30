@@ -22,6 +22,7 @@ import { PointsModule } from '~/modules/points/points.module'
 import { AnalyticsModule } from '~/modules/analytics/analytics.module'
 import { TasksModule } from '~/modules/tasks/tasks.module'
 import { NotesModule } from '~/modules/notes/notes.module'
+import { PushModule } from '~/modules/push/push.module'
 import { DatabaseModule } from '~/shared/database/database.module'
 import { StorageModule } from '~/shared/storage/storage.module'
 import { RevalidationModule } from '~/shared/revalidation/revalidation.module'
@@ -63,6 +64,7 @@ import { CacheModule } from '~/shared/cache/cache.module'
     AnalyticsModule,
     TasksModule,
     NotesModule,
+    PushModule,
   ],
 })
 export class AppModule {}

@@ -72,6 +72,12 @@ export class MessagesService {
     private readonly hub: MessagesHub,
   ) {}
 
+  private readonly staffListeners: Array<(message: MessageEntity) => Promise<void>> = []
+
+  onStaffMessage(listener: (message: MessageEntity) => Promise<void>): void {
+    this.staffListeners.push(listener)
+  }
+
   async clientThread(clientId: string): Promise<IThreadPayload> {
     const thread = await this.thread(clientId)
 
@@ -101,6 +107,7 @@ export class MessagesService {
 
     await this.markRead(clientId, 'staff')
     void this.alertClient(clientId).catch(() => undefined)
+    this.staffMessaged(message)
 
     return this.announce(message)
   }
@@ -124,6 +131,7 @@ export class MessagesService {
     await this.leadsService.quoted(lead.id, viewer)
     await this.markRead(clientId, 'staff')
     void this.alertClient(clientId).catch(() => undefined)
+    this.staffMessaged(message)
 
     return this.announce(message)
   }
@@ -326,6 +334,10 @@ export class MessagesService {
       quote: row.kind === MessageKind.Quote ? row.data : null,
       created_at: row.createdAt.toISOString(),
     }))
+  }
+
+  private staffMessaged(message: MessageEntity): void {
+    for (const listener of this.staffListeners) void listener(message).catch(() => undefined)
   }
 
   private async alertClient(clientId: string): Promise<void> {
