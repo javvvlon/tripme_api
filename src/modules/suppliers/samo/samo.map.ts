@@ -4,6 +4,7 @@ import { CURRENCY_BY_CODE } from '~/modules/suppliers/dictionary/dictionary.seed
 import type { IOffer, OfferProduct } from '~/modules/search/models/Offer'
 import type { SearchCriteria, SupplierRef } from '~/modules/search/contracts/search'
 import type { SamoRow } from './samo.contracts'
+import { childAges } from './samo.intention'
 
 /**
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
@@ -28,7 +29,7 @@ export function buildBookingUrl(
   row: SamoRow,
   baseUrl: string,
   adults: number,
-  children: number,
+  childrenAges: number[],
 ): string {
   const params = new URLSearchParams({
     TOWNFROMINC: row.townfrom,
@@ -40,7 +41,8 @@ export function buildBookingUrl(
     NIGHTS_TILL: row.nights,
     CURRENCY: row.currencySource,
     ADULT: String(adults),
-    CHILD: String(children),
+    CHILD: String(childrenAges.length),
+    ...childAges(childrenAges),
   })
 
   if (row.townKey) params.set('TOWNS', row.townKey)
@@ -90,7 +92,7 @@ export function mapSamoRow(
     hotelSupplierCode: row.hotel,
     hotelSlug: row.hotelSlug || null,
     hotelUrl: row.hotelUrl || null,
-    bookingUrl: buildBookingUrl(row, baseUrl, criteria.adults, criteria.childrenAges.length),
+    bookingUrl: buildBookingUrl(row, baseUrl, criteria.adults, criteria.childrenAges),
     district: row.district || null,
 
     checkIn,

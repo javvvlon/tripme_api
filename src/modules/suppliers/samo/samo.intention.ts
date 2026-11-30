@@ -45,7 +45,7 @@ export class SamoSearchIntention extends Intention<SearchCriteria, Record<string
       NIGHTS_TILL: String(criteria.nightsTo),
       ADULT: String(criteria.adults),
       CHILD: String(criteria.childrenAges.length),
-      ...Object.fromEntries(criteria.childrenAges.map((age, i) => [`AGE${i + 1}`, String(age)])),
+      ...childAges(criteria.childrenAges),
       CURRENCY: currency,
 
       TOWNS_ANY: anyFlag(filters.areas ?? []),
@@ -68,6 +68,10 @@ export class SamoSearchIntention extends Intention<SearchCriteria, Record<string
       ...this.constants,
     }
   }
+}
+
+export function childAges(ages: number[]): Record<string, string> {
+  return ages.length ? { AGES: [...ages].sort((a, b) => a - b).join(',') } : {}
 }
 
 export function toSamoDate(iso: string): string {

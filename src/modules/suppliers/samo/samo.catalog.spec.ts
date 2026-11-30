@@ -52,7 +52,7 @@ describe('samo hotel catalog', () => {
 
 describe('samo booking link', () => {
   it('opens the operator form on the city, category and hotel of the offer', () => {
-    const url = new URL(buildBookingUrl(row({ townKey: '293967', starKey: '10003' }), 'https://b2b.fstravel.asia/search_tour', 1, 0))
+    const url = new URL(buildBookingUrl(row({ townKey: '293967', starKey: '10003' }), 'https://b2b.fstravel.asia/search_tour', 1, []))
 
     expect(Object.fromEntries(url.searchParams)).toMatchObject({
       CHECKIN_BEG: '07.10.2026',
@@ -68,8 +68,16 @@ describe('samo booking link', () => {
     expect(url.searchParams.has('hotelsearch')).toBe(false)
   })
 
+  it('opens the operator form with the children ages the price was quoted for', () => {
+    const url = new URL(buildBookingUrl(row(), 'https://b2b.fstravel.asia/search_tour', 2, [8, 3]))
+
+    expect(url.searchParams.get('CHILD')).toBe('2')
+    expect(url.searchParams.get('AGES')).toBe('3,8')
+    expect(url.searchParams.has('AGE1')).toBe(false)
+  })
+
   it('still names the hotel when the catalog is unavailable', () => {
-    const url = new URL(buildBookingUrl(row(), 'https://b2b.fstravel.asia/search_tour', 2, 0))
+    const url = new URL(buildBookingUrl(row(), 'https://b2b.fstravel.asia/search_tour', 2, []))
 
     expect(url.searchParams.get('HOTELS')).toBe('751428')
     expect(url.searchParams.has('TOWNS')).toBe(false)
