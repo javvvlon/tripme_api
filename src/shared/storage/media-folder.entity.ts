@@ -11,6 +11,9 @@ export class MediaFolderEntity {
   @Column({ type: 'text' })
   name!: string
 
+  @Column({ name: 'parent_id', type: 'uuid', nullable: true })
+  parentId!: string | null
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date
 }

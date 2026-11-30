@@ -61,13 +61,16 @@ export class ContentAdminController {
   }
 
   @Post('media/folders')
-  createFolder(@Body() body: { name?: string }) {
-    return this.media.createFolder(body.name ?? '')
+  createFolder(@Body() body: { name?: string, parent_id?: string | null }) {
+    return this.media.createFolder(body.name ?? '', body.parent_id ?? null)
   }
 
   @Patch('media/folders/:id')
-  renameFolder(@Param('id') id: string, @Body() body: { name?: string }) {
-    return this.media.renameFolder(id, body.name ?? '')
+  updateFolder(@Param('id') id: string, @Body() body: { name?: string, parent_id?: string | null }) {
+    return this.media.updateFolder(id, {
+      ...(body.name !== undefined ? { name: body.name } : {}),
+      ...(body.parent_id !== undefined ? { parent: body.parent_id } : {}),
+    })
   }
 
   @Delete('media/folders/:id')
