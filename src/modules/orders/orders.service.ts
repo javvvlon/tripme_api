@@ -109,7 +109,7 @@ export interface IOrderPayload {
   items: IOrderItemPayload[]
   payment_status: string
   balance_uzs: number
-  rates_basis: 'operator' | 'cbu' | null
+  rates_basis: 'operator' | 'contract' | 'cbu' | null
   deposit_percent: number | null
   legacy_paid: boolean
   contract_signed_at: string | null
@@ -185,7 +185,7 @@ export interface IOrderMoney {
   settled: boolean
   rates: Record<string, number>
   ratesDate: string | null
-  ratesBasis: 'operator' | 'cbu' | null
+  ratesBasis: 'operator' | 'contract' | 'cbu' | null
   currency: string
 }
 

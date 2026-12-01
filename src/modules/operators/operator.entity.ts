@@ -52,6 +52,9 @@ export class OperatorEntity {
   @Column({ type: 'int', default: 0 })
   position!: number
 
+  @Column({ name: 'contract_rates', type: 'jsonb', default: () => "'{}'::jsonb" })
+  contractRates!: Record<string, number>
+
   @Column({ name: 'updated_at', type: 'timestamptz', default: () => 'now()' })
   updatedAt!: Date
 }

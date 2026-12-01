@@ -2,6 +2,9 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { InjectRepository } from '@nestjs/typeorm'
 import { Repository } from 'typeorm'
 import { OPERATOR_CONNECTIONS, OperatorConnection, OperatorEntity } from './operator.entity'
+import { OperatorRateEntity } from './operator-rate.entity'
+import { cleanContractRates, contractRatesOf, siteRatesOf } from './operator-rates.rules'
+import type { ContractRates, ISiteRates, IStoredRate } from './operator-rates.rules'
 
 export interface IOperatorPayload {
   uuid: string
@@ -18,6 +21,8 @@ export interface IOperatorPayload {
   tin: string
   position: number
   updated_at: string
+  contract_rates: ContractRates
+  site_rates: ISiteRates | null
 }
 
 export interface IOperatorPatch {
@@ -31,6 +36,7 @@ export interface IOperatorPatch {
   api_secret?: string
   note?: string
   tin?: string
+  contract_rates?: Record<string, unknown>
 }
 
 const TIN_PATTERN = /^(\d{9}|\d{14})$/
@@ -46,6 +52,8 @@ export class OperatorsService {
   constructor(
     @InjectRepository(OperatorEntity)
     private readonly operators: Repository<OperatorEntity>,
+    @InjectRepository(OperatorRateEntity)
+    private readonly rates: Repository<OperatorRateEntity>,
   ) {}
 
   async list(): Promise<IOperatorPayload[]> {
@@ -54,8 +62,9 @@ export class OperatorsService {
       .addSelect(['o.apiKey', 'o.apiSecret'])
       .orderBy('o.position', 'ASC')
       .getMany()
+    const site = await this.siteRates()
 
-    return rows.map(row => this.toPayload(row))
+    return rows.map(row => this.toPayload(row, site.get(row.slug) ?? null))
   }
 
   async tinOf(slug: string | null): Promise<string> {
@@ -112,14 +121,40 @@ export class OperatorsService {
       operator.apiSecret = input.api_secret === null ? '' : (text(input.api_secret, 500) || operator.apiSecret)
     }
 
+    if (input.contract_rates !== undefined) operator.contractRates = contractRatesOf(input.contract_rates, cleanContractRates(operator.contractRates))
+
     operator.updatedAt = new Date()
 
     await this.operators.save(operator)
 
-    return this.toPayload(operator)
+    return this.toPayload(operator, (await this.siteRates(operator.slug)).get(operator.slug) ?? null)
   }
 
-  private toPayload(row: OperatorEntity): IOperatorPayload {
+  private async siteRates(slug?: string): Promise<Map<string, ISiteRates>> {
+    const query = this.rates
+      .createQueryBuilder('r')
+      .select(['r.operator AS operator', 'r.currency AS currency', 'r.rate AS rate', "to_char(r.day, 'YYYY-MM-DD') AS day", 'r.captured_at AS captured_at'])
+      .distinctOn(['r.operator', 'r.currency'])
+      .orderBy('r.operator')
+      .addOrderBy('r.currency')
+      .addOrderBy('r.day', 'DESC')
+      .addOrderBy('r.captured_at', 'DESC')
+
+    if (slug) query.where('r.operator = :slug', { slug })
+
+    const rows: Array<IStoredRate & { operator: string }> = await query.getRawMany().catch(() => [])
+    const grouped = new Map<string, IStoredRate[]>()
+
+    for (const row of rows) grouped.set(row.operator, [...(grouped.get(row.operator) ?? []), row])
+
+    return new Map([...grouped].flatMap(([operator, list]) => {
+      const site = siteRatesOf(list)
+
+      return site ? [[operator, site] as const] : []
+    }))
+  }
+
+  private toPayload(row: OperatorEntity, site: ISiteRates | null): IOperatorPayload {
     return {
       uuid: row.id,
       slug: row.slug,
@@ -135,6 +170,8 @@ export class OperatorsService {
       tin: row.tin,
       position: row.position,
       updated_at: row.updatedAt.toISOString(),
+      contract_rates: cleanContractRates(row.contractRates),
+      site_rates: site,
     }
   }
 }

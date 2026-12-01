@@ -321,7 +321,7 @@ function services(doc: PDFKit.PDFDocument, data: IDocumentData): void {
 
 function rateRow(summary: IDocumentMoney): [string, string] {
   const date = (summary.ratesDate ?? '').split('-').reverse().join('.')
-  const label = summary.ratesBasis === 'operator' ? `Курс туроператора на ${date}` : `Курс ЦБ + 2% на ${date}`
+  const label = summary.ratesBasis === 'cbu' ? `Курс ЦБ + 2% на ${date}` : `Курс туроператора на ${date}`
 
   return summary.rate ? [label, `1 ${summary.rate.currency} = ${formatAmount(summary.rate.value, 'сум')}`] : [label, '']
 }

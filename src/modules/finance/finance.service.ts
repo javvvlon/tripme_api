@@ -185,7 +185,7 @@ export class FinanceService {
     }
 
     const { supplierId } = await this.orders.moneyContextOf(orderId)
-    const table = paidAt === today() ? await this.operatorRates.today(supplierId) : await this.operatorRates.past(paidAt)
+    const table = paidAt === today() ? await this.operatorRates.today(supplierId) : await this.operatorRates.past(paidAt, supplierId)
     const rate = this.rateOf(currency, input.fx_rate, table)
     const rates = ratesWith(table, currency, rate)
     const itemId = await this.itemOf(orderId, input.item_id)

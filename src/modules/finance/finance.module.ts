@@ -8,6 +8,8 @@ import { OrdersService } from '~/modules/orders/orders.service'
 import { ReferencesModule } from '~/modules/references/references.module'
 import { SuppliersModule } from '~/modules/suppliers/suppliers.module'
 import { PaymentEntity } from './payment.entity'
+import { OperatorEntity } from '~/modules/operators/operator.entity'
+import { OperatorRateEntity } from '~/modules/operators/operator-rate.entity'
 import { FinanceService } from './finance.service'
 import { OperatorRatesService } from './operator-rates.service'
 import { FinanceController } from './finance.controller'
@@ -16,7 +18,7 @@ import { FinanceController } from './finance.controller'
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
  */
 @Module({
-  imports: [AuthModule, LeadsModule, OrdersModule, ReferencesModule, SuppliersModule, TypeOrmModule.forFeature([PaymentEntity])],
+  imports: [AuthModule, LeadsModule, OrdersModule, ReferencesModule, SuppliersModule, TypeOrmModule.forFeature([PaymentEntity, OperatorEntity, OperatorRateEntity])],
   controllers: [FinanceController],
   providers: [FinanceService, OperatorRatesService],
   exports: [FinanceService, OperatorRatesService],

@@ -105,13 +105,14 @@ const INACTIVE_ITEMS = ['cancelled', 'rejected']
 
 export const toUzs = (amount: number, rate: number): number => Math.round(amount * rate)
 
-export type RateBasis = 'operator' | 'cbu'
+export type RateBasis = 'operator' | 'contract' | 'cbu'
 
 export const RATE_TOLERANCE = 0.15
 
 export interface IRateTable {
   rates: RateTable
   operator: string[]
+  contract: string[]
 }
 
 const positive = (rate: unknown): rate is number => typeof rate === 'number' && Number.isFinite(rate) && rate > 0
@@ -121,23 +122,27 @@ export const bufferedRates = (cbu: RateTable): RateTable =>
     .filter(([, rate]) => positive(rate))
     .map(([currency, rate]) => [currency, Math.round(rate * (1 + CBU_BUFFER) * 100) / 100]))
 
-export function operatorTable(operator: RateTable, cbu: RateTable): IRateTable {
+export function operatorTable(operator: RateTable, cbu: RateTable, contract: RateTable = {}): IRateTable {
   const trusted = Object.entries(operator).filter(([currency, rate]) => {
-    const reference = cbu[currency]
+    const reference = positive(cbu[currency]) ? cbu[currency] : contract[currency]
 
     return currency !== 'UZS' && positive(rate) && (!positive(reference) || Math.abs(rate / reference - 1) <= RATE_TOLERANCE)
   })
+  const fromOperator = trusted.map(([currency]) => currency)
+  const agreed = Object.entries(contract).filter(([currency, rate]) => currency !== 'UZS' && positive(rate) && !fromOperator.includes(currency))
 
   return {
-    rates: { ...bufferedRates(cbu), ...Object.fromEntries(trusted) },
-    operator: trusted.map(([currency]) => currency),
+    rates: { ...bufferedRates(cbu), ...Object.fromEntries(agreed), ...Object.fromEntries(trusted) },
+    operator: fromOperator,
+    contract: agreed.map(([currency]) => currency),
   }
 }
 
 export function basisOf(table: IRateTable, currency: string): RateBasis | null {
   if (!currency || currency === 'UZS') return null
+  if (table.operator.includes(currency)) return 'operator'
 
-  return table.operator.includes(currency) ? 'operator' : 'cbu'
+  return table.contract.includes(currency) ? 'contract' : 'cbu'
 }
 
 export const rateFor = (currency: string, rates: Record<string, number>): number | null => {

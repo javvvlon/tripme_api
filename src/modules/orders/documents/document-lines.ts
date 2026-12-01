@@ -18,7 +18,7 @@ export interface IDocumentMoney {
   receivedUzs: number
   balanceUzs: number
   ratesDate: string | null
-  ratesBasis: 'operator' | 'cbu' | null
+  ratesBasis: 'operator' | 'contract' | 'cbu' | null
   rate: { currency: string, value: number } | null
 }
 
@@ -28,7 +28,7 @@ export interface IDocumentMoneyInput {
   totalUzs: number
   ratesDate: string | null
   settled: boolean
-  ratesBasis?: 'operator' | 'cbu' | null
+  ratesBasis?: 'operator' | 'contract' | 'cbu' | null
   rates?: Record<string, number>
   currency?: string
 }
