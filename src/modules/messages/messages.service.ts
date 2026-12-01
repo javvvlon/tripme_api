@@ -78,6 +78,12 @@ export class MessagesService {
     this.staffListeners.push(listener)
   }
 
+  private readonly clientListeners: Array<(message: MessageEntity) => Promise<void>> = []
+
+  onClientMessage(listener: (message: MessageEntity) => Promise<void>): void {
+    this.clientListeners.push(listener)
+  }
+
   async clientThread(clientId: string): Promise<IThreadPayload> {
     const thread = await this.thread(clientId)
 
@@ -97,7 +103,11 @@ export class MessagesService {
   }
 
   async postAsClient(clientId: string, raw: unknown): Promise<IMessagePayload> {
-    return this.announce(await this.post(clientId, AuthorRole.Client, clientId, messageBody(raw)))
+    const message = await this.post(clientId, AuthorRole.Client, clientId, messageBody(raw))
+
+    this.clientMessaged(message)
+
+    return this.announce(message)
   }
 
   async postAsStaff(viewer: IViewer, clientId: string, raw: unknown): Promise<IMessagePayload> {
@@ -155,7 +165,10 @@ export class MessagesService {
 
     const updated = await this.announce(message)
 
-    await this.announce(await this.post(clientId, AuthorRole.Client, clientId, decisionReply(data.locale, variant, decision)))
+    const reply = await this.post(clientId, AuthorRole.Client, clientId, decisionReply(data.locale, variant, decision))
+
+    this.clientMessaged(reply)
+    await this.announce(reply)
 
     return updated
   }
@@ -338,6 +351,10 @@ export class MessagesService {
 
   private staffMessaged(message: MessageEntity): void {
     for (const listener of this.staffListeners) void listener(message).catch(() => undefined)
+  }
+
+  private clientMessaged(message: MessageEntity): void {
+    for (const listener of this.clientListeners) void listener(message).catch(() => undefined)
   }
 
   private async alertClient(clientId: string): Promise<void> {

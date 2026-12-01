@@ -19,6 +19,12 @@ export class PushDeviceEntity {
   @Column({ type: 'text' })
   token!: string
 
+  @Column({ type: 'text', nullable: true, select: false })
+  p256dh!: string | null
+
+  @Column({ type: 'text', nullable: true, select: false })
+  auth!: string | null
+
   @Column({ type: 'text', default: 'ru' })
   locale!: string
 

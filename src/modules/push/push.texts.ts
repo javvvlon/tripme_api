@@ -10,12 +10,15 @@ export interface IPushParams {
   amountUzs?: number | null
   due?: string
   days?: ReminderDays
+  name?: string
+  text?: string
 }
 
 interface IPushCopy {
   trip_confirmed: IPushAlert
   documents_ready: IPushAlert
   new_message: IPushAlert
+  client_message: IPushAlert
   balance_title: string
   balance_titles: Record<ReminderDays, string>
   balance_amount: string
@@ -32,6 +35,7 @@ export const PUSH_COPY: Record<PushLocale, IPushCopy> = {
     trip_confirmed: { title: 'Бронь подтверждена', body: 'Поездка по заказу {ref} подтверждена. Детали на странице поездки.' },
     documents_ready: { title: 'Документы поездки готовы', body: 'Документы по заказу {ref} можно открыть на странице поездки.' },
     new_message: { title: 'Новое сообщение', body: 'Менеджер написал вам в чат.' },
+    client_message: { title: 'Сообщение от клиента', body: 'Клиент написал в чат.' },
     balance_title: 'Срок оплаты остатка',
     balance_titles: {
       7: 'Срок оплаты остатка через неделю',
@@ -50,6 +54,7 @@ export const PUSH_COPY: Record<PushLocale, IPushCopy> = {
     trip_confirmed: { title: 'Bron tasdiqlandi', body: '{ref} buyurtma bo‘yicha sayohat tasdiqlandi. Tafsilotlar sayohat sahifasida.' },
     documents_ready: { title: 'Sayohat hujjatlari tayyor', body: '{ref} buyurtma bo‘yicha hujjatlarni sayohat sahifasida ochish mumkin.' },
     new_message: { title: 'Yangi xabar', body: 'Menejer sizga chatda yozdi.' },
+    client_message: { title: 'Mijozdan xabar', body: 'Mijoz chatda yozdi.' },
     balance_title: 'Qoldiqni to‘lash muddati',
     balance_titles: {
       7: 'Qoldiqni to‘lashga bir hafta qoldi',
@@ -68,6 +73,7 @@ export const PUSH_COPY: Record<PushLocale, IPushCopy> = {
     trip_confirmed: { title: 'Booking confirmed', body: 'Your trip on order {ref} is confirmed. Details are on the trip page.' },
     documents_ready: { title: 'Trip documents ready', body: 'Documents for order {ref} are on the trip page.' },
     new_message: { title: 'New message', body: 'Your manager sent you a message in the chat.' },
+    client_message: { title: 'Message from a client', body: 'A client wrote in the chat.' },
     balance_title: 'Balance due',
     balance_titles: {
       7: 'Balance due in a week',
@@ -105,6 +111,13 @@ export const placeFits = (place: string, locale: PushLocale): boolean => locale 
 export function pushText(kind: PushKind, locale: PushLocale, params: IPushParams = {}): IPushAlert {
   const copy = copyOf(locale)
   const ref = params.ref ?? ''
+
+  if (kind === 'client_message') {
+    return {
+      title: params.name?.trim().slice(0, 60) || copy.client_message.title,
+      body: params.text?.trim() || copy.client_message.body,
+    }
+  }
 
   if (kind !== 'balance_reminder') return { title: fill(copy[kind].title, { ref }), body: fill(copy[kind].body, { ref }) }
 

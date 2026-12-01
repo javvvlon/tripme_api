@@ -3,6 +3,9 @@ import { BadRequestException, Logger } from '@nestjs/common'
 import { UserRole } from '~/modules/auth/contracts/auth'
 import { OffPushSender } from './push.sender'
 import type { IPushSender } from './push.sender'
+import { OffWebPushSender } from './web/web-push.sender'
+import type { IWebPushSender } from './web/web-push.sender'
+import type { IWebPushPayload, IWebSubscription } from './web/web-push.rules'
 import type { IPushPayload, IPushResult } from './push.rules'
 import { PushService } from './push.service'
 
@@ -30,8 +33,10 @@ class Devices {
   rows: IDeviceRow[] = []
   upserts: Array<[Record<string, unknown>, string[]]> = []
 
-  async find({ where }: { where: { userId: string } }): Promise<IDeviceRow[]> {
-    return this.rows.filter(row => row.userId === where.userId)
+  async find({ where, select }: { where: { userId: string, platform?: string }, select?: Record<string, boolean> }): Promise<IDeviceRow[]> {
+    const rows = this.rows.filter(row => row.userId === where.userId && (!where.platform || row.platform === where.platform))
+
+    return rows.map(({ p256dh, auth, ...row }) => (select?.p256dh ? { ...row, p256dh, auth } : row) as IDeviceRow)
   }
 
   async countBy(where: { userId: string }): Promise<number> {
@@ -76,27 +81,63 @@ class Sender implements IPushSender {
   }
 }
 
+class WebSender implements IWebPushSender {
+  readonly live = true
+  readonly publicKey = 'BPUBLIC'
+  calls: Array<{ subscription: IWebSubscription, payload: IWebPushPayload, topic?: string }> = []
+  replies: Record<string, IPushResult> = {}
+
+  async send(subscription: IWebSubscription, payload: IWebPushPayload, topic?: string): Promise<IPushResult> {
+    this.calls.push({ subscription, payload, topic })
+
+    return this.replies[subscription.endpoint] ?? { status: 'sent', code: 201, reason: null }
+  }
+}
+
+interface IOperator { _type: string, _value?: unknown }
+
+const matches = (row: Record<string, unknown>, where: Record<string, unknown>): boolean =>
+  Object.entries(where).every(([key, expected]) => {
+    const operator = expected as IOperator | null
+
+    if (operator && typeof operator === 'object' && '_type' in operator) {
+      if (operator._type === 'in') return (operator._value as unknown[]).includes(row[key])
+      if (operator._type === 'isNull') return row[key] === null || row[key] === undefined
+    }
+
+    return row[key] === expected
+  })
+
 const table = <T extends { id: string }>(rows: T[]) => ({
   findOne: async ({ where }: { where: { id: string } }) => rows.find(row => row.id === where.id) ?? null,
+  find: async ({ where }: { where: Record<string, unknown> }) => rows.filter(row => matches(row as unknown as Record<string, unknown>, where)),
 })
 
-function setup(sender: IPushSender = new Sender()) {
+const ENDPOINT = 'https://fcm.googleapis.com/fcm/send/abc123:APA91b-xyz'
+const STAFF_ENDPOINT = 'https://fcm.googleapis.com/fcm/send/staff-1'
+const BOSS_ENDPOINT = 'https://updates.push.services.mozilla.com/wpush/v2/boss'
+const P256DH = Buffer.concat([Buffer.from([4]), Buffer.alloc(64, 7)]).toString('base64url')
+const AUTH = Buffer.alloc(16, 9).toString('base64url')
+const BOSS = 'a2000000-0000-4000-8000-000000000006'
+
+function setup(sender: IPushSender = new Sender(), web: IWebPushSender = new OffWebPushSender()) {
   const devices = new Devices()
   const sends = new Sends()
   const users = [
     { id: CLIENT, role: UserRole.Client, deletedAt: null as Date | null, archivedAt: null as Date | null },
     { id: OTHER, role: UserRole.Client, deletedAt: null, archivedAt: null },
     { id: STAFF, role: UserRole.Agent, deletedAt: null, archivedAt: null },
+    { id: BOSS, role: UserRole.Manager, deletedAt: null, archivedAt: null },
   ]
-  const leads = [{ id: LEAD, userId: CLIENT as string | null, archivedAt: null as Date | null }]
-  const orders = [{ id: ORDER, leadId: LEAD, orderNo: '42', createdAt: new Date('2026-11-20T10:00:00Z'), country: 'Турция', archivedAt: null as Date | null }]
+  const leads = [{ id: LEAD, userId: CLIENT as string | null, archivedAt: null as Date | null, managerId: null as string | null }]
+  const orders = [{ id: ORDER, leadId: LEAD, orderNo: '42', createdAt: new Date('2026-11-20T10:00:00Z'), country: 'Турция', archivedAt: null as Date | null, managerId: null as string | null }]
 
   devices.rows.push(
     { id: 'd-ru', userId: CLIENT, platform: 'ios', token: RU_TOKEN, locale: 'ru' },
     { id: 'd-uz', userId: CLIENT, platform: 'ios', token: UZ_TOKEN, locale: 'uz' },
   )
 
-  const service = new PushService(devices as never, sends as never, table(orders) as never, table(leads) as never, table(users) as never, sender)
+  const service = new PushService(devices as never, sends as never, table(orders) as never, table(leads) as never, table(users) as never, sender, web)
 
   return { service, devices, sends, users, leads, orders }
 }
@@ -248,5 +289,139 @@ describe('sending', () => {
       { userId: CLIENT, tokenSuffix: UZ_TOKEN.slice(-8), kind: 'new_message', orderId: null, status: 'rejected', reason: 'TooManyRequests' },
     ])
     expect(JSON.stringify(sends.rows)).not.toContain(RU_TOKEN)
+  })
+})
+
+describe('web push', () => {
+  const client = { id: CLIENT, role: UserRole.Client, deletedAt: null, archivedAt: null, firstName: 'Дилноза', lastName: 'Каримова', phoneNumber: '+998901234567', email: null }
+
+  function webSetup() {
+    const sender = new Sender()
+    const web = new WebSender()
+    const context = setup(sender, web)
+
+    Object.assign(context.users[0]!, client)
+    context.devices.rows.push(
+      { id: 'w-client', userId: CLIENT, platform: 'web', token: ENDPOINT, locale: 'uz', p256dh: P256DH, auth: AUTH },
+      { id: 'w-staff', userId: STAFF, platform: 'web', token: STAFF_ENDPOINT, locale: 'ru', p256dh: P256DH, auth: AUTH },
+      { id: 'w-boss', userId: BOSS, platform: 'web', token: BOSS_ENDPOINT, locale: 'en', p256dh: P256DH, auth: AUTH },
+    )
+
+    return { ...context, sender, web }
+  }
+
+  it('stores a browser subscription by endpoint and hands out the public key', async () => {
+    const { service, devices, web } = webSetup()
+
+    await service.registerWeb(OTHER, { endpoint: ENDPOINT, keys: { p256dh: P256DH, auth: AUTH }, locale: 'en-US' })
+
+    expect(devices.upserts.at(-1)).toEqual([
+      expect.objectContaining({ userId: OTHER, platform: 'web', token: ENDPOINT, p256dh: P256DH, auth: AUTH, locale: 'en' }),
+      ['token'],
+    ])
+    expect(service.webKey()).toBe(web.publicKey)
+  })
+
+  it('refuses endpoints outside the browser push services and broken keys', async () => {
+    const { service } = webSetup()
+    const keys = { p256dh: P256DH, auth: AUTH }
+
+    for (const endpoint of ['https://evil.example/collect', 'http://fcm.googleapis.com/fcm/send/x', 'https://fcm.googleapis.com.evil.example/x', 'https://user:pw@fcm.googleapis.com/x', 'https://localhost/x']) {
+      await expect(service.registerWeb(CLIENT, { endpoint, keys })).rejects.toBeInstanceOf(BadRequestException)
+    }
+
+    await expect(service.registerWeb(CLIENT, { endpoint: ENDPOINT, keys: { p256dh: AUTH, auth: AUTH } })).rejects.toBeInstanceOf(BadRequestException)
+    await expect(service.registerWeb(CLIENT, { endpoint: ENDPOINT })).rejects.toBeInstanceOf(BadRequestException)
+  })
+
+  it('removes a subscription only for its own user', async () => {
+    const { service, devices } = webSetup()
+
+    await service.unregisterWeb(OTHER, { endpoint: ENDPOINT })
+    expect(devices.rows.some(row => row.id === 'w-client')).toBe(true)
+
+    await service.unregisterWeb(CLIENT, { endpoint: ENDPOINT })
+    expect(devices.rows.some(row => row.id === 'w-client')).toBe(false)
+  })
+
+  it('tells the client in the browser that the manager wrote, and keeps trip pushes on the phone', async () => {
+    const { service, sender, web } = webSetup()
+
+    await service.staffMessage(CLIENT)
+
+    expect(web.calls).toEqual([{
+      subscription: { endpoint: ENDPOINT, p256dh: P256DH, auth: AUTH },
+      payload: { title: 'Yangi xabar', body: 'Menejer sizga chatda yozdi.', url: '/uz/account/messages', tag: 'tm-chat' },
+      topic: 'tm-chat',
+    }])
+    expect(sender.calls).toHaveLength(2)
+
+    await service.orderEvent({ type: 'status', orderId: ORDER, to: 'confirmed' })
+    expect(web.calls).toHaveLength(1)
+  })
+
+  it('sends a client message to the agent who owns the client, with the text and a link to the thread', async () => {
+    const { service, web, sender, leads } = webSetup()
+
+    leads[0]!.managerId = STAFF
+
+    await service.clientMessage(CLIENT, '  Здравствуйте!\n\nМожно перенести вылет на 14-е?  ')
+
+    expect(web.calls).toEqual([{
+      subscription: { endpoint: STAFF_ENDPOINT, p256dh: P256DH, auth: AUTH },
+      payload: {
+        title: 'Дилноза Каримова',
+        body: 'Здравствуйте! Можно перенести вылет на 14-е?',
+        url: `/ru/app/messages?client=${CLIENT}`,
+        tag: `tm-chat-${CLIENT}`,
+      },
+      topic: undefined,
+    }])
+    expect(sender.calls).toEqual([])
+  })
+
+  it('falls back to managers when nobody owns the client, and to managers when the owner left', async () => {
+    const { service, web, users, orders } = webSetup()
+
+    await service.clientMessage(CLIENT, 'Добрый день')
+    expect(web.calls.map(call => call.subscription.endpoint)).toEqual([BOSS_ENDPOINT])
+    expect(web.calls[0]!.payload.url).toBe(`/en/app/messages?client=${CLIENT}`)
+
+    orders[0]!.managerId = STAFF
+    users[2]!.archivedAt = new Date()
+    await service.clientMessage(CLIENT, 'Ещё вопрос')
+    expect(web.calls.map(call => call.subscription.endpoint)).toEqual([BOSS_ENDPOINT, BOSS_ENDPOINT])
+  })
+
+  it('shortens long messages and says who wrote when the name is missing', async () => {
+    const { service, web, users, leads } = webSetup()
+
+    leads[0]!.managerId = STAFF
+    Object.assign(users[0]!, { firstName: '', lastName: '' })
+
+    await service.clientMessage(CLIENT, 'а'.repeat(400))
+
+    expect(web.calls[0]!.payload.title).toBe('+998901234567')
+    expect(web.calls[0]!.payload.body).toHaveLength(140)
+    expect(web.calls[0]!.payload.body.endsWith('…')).toBe(true)
+  })
+
+  it('ignores messages from accounts that are not reachable clients', async () => {
+    const { service, web } = webSetup()
+
+    await service.clientMessage(STAFF, 'test')
+
+    expect(web.calls).toEqual([])
+  })
+
+  it('forgets a browser subscription the push service reports as gone', async () => {
+    const { service, web, devices, sends } = webSetup()
+
+    web.replies[ENDPOINT] = { status: 'rejected', code: 410, reason: 'Unregistered' }
+
+    await service.staffMessage(CLIENT)
+
+    expect(devices.rows.some(row => row.id === 'w-client')).toBe(false)
+    expect(sends.rows.at(-1)).toEqual({ userId: CLIENT, tokenSuffix: ENDPOINT.slice(-8), kind: 'new_message', orderId: null, status: 'rejected', reason: 'Unregistered' })
   })
 })

@@ -15,6 +15,8 @@ import { PUSH_SENDER, createPushSender } from './push.sender'
 import { PushService } from './push.service'
 import { BalanceRemindersService } from './balance-reminders.service'
 import { PushDevicesController } from './push-devices.controller'
+import { PushWebController } from './push-web.controller'
+import { WEB_PUSH_SENDER, createWebPushSender } from './web/web-push.sender'
 
 /**
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
@@ -26,9 +28,10 @@ import { PushDevicesController } from './push-devices.controller'
     MessagesModule,
     TypeOrmModule.forFeature([PushDeviceEntity, PushSendEntity, PushReminderEntity, OrderEntity, LeadEntity, UserEntity]),
   ],
-  controllers: [PushDevicesController],
+  controllers: [PushDevicesController, PushWebController],
   providers: [
     { provide: PUSH_SENDER, useFactory: () => createPushSender() },
+    { provide: WEB_PUSH_SENDER, useFactory: () => createWebPushSender() },
     PushService,
     BalanceRemindersService,
   ],
@@ -45,6 +48,7 @@ export class PushModule implements OnModuleInit {
   onModuleInit(): void {
     this.orders.onEvent(event => this.push.orderEvent(event))
     this.messages.onStaffMessage(message => this.push.staffMessage(message.clientId))
+    this.messages.onClientMessage(message => this.push.clientMessage(message.clientId, message.body))
     this.auth.onAccountDeleted(userId => this.push.forget(userId))
   }
 }

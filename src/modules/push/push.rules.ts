@@ -6,19 +6,21 @@ import { DEFAULT_BALANCE_DUE_DAYS, balanceDueOf } from '~/modules/finance/financ
 /**
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
  */
-export type PushPlatform = 'ios'
+export type PushPlatform = 'ios' | 'web'
 
 export type PushLocale = 'ru' | 'uz' | 'en'
 
 export type PushScreen = 'trip' | 'chat'
 
-export type PushKind = 'trip_confirmed' | 'documents_ready' | 'new_message' | 'balance_reminder'
+export type PushKind = 'trip_confirmed' | 'documents_ready' | 'new_message' | 'balance_reminder' | 'client_message'
 
 export type ReminderDays = 7 | 3 | 1
 
 export const PUSH_LOCALES: PushLocale[] = ['ru', 'uz', 'en']
 
-export const PUSH_KINDS: PushKind[] = ['trip_confirmed', 'documents_ready', 'new_message', 'balance_reminder']
+export const PUSH_KINDS: PushKind[] = ['trip_confirmed', 'documents_ready', 'new_message', 'balance_reminder', 'client_message']
+
+export const WEB_PUSH_KINDS: PushKind[] = ['new_message', 'client_message']
 
 export const REMINDER_DAYS: ReminderDays[] = [7, 3, 1]
 
@@ -36,7 +38,7 @@ const TASHKENT_OFFSET_MS = 5 * 60 * 60 * 1000
 
 export interface IDeviceInput {
   token: string
-  platform: PushPlatform
+  platform: 'ios'
   locale: PushLocale
 }
 
@@ -126,6 +128,9 @@ export interface IPushClient {
 
 export const pushReachable = (user: IPushClient | null | undefined): boolean =>
   Boolean(user && user.role === UserRole.Client && !user.deletedAt && !user.archivedAt)
+
+export const staffReachable = (user: IPushClient | null | undefined): boolean =>
+  Boolean(user && user.role !== UserRole.Client && !user.deletedAt && !user.archivedAt)
 
 const addDays = (day: string, days: number): string =>
   new Date(Date.parse(`${day}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10)
