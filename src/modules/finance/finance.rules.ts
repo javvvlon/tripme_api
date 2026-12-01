@@ -24,9 +24,14 @@ export enum PaymentMethod {
   Humo = 'humo',
   Card = 'card',
   Transfer = 'transfer',
+  Paynet = 'paynet',
 }
 
 export const PAYMENT_METHODS = Object.values(PaymentMethod)
+
+export const SYSTEM_METHODS: string[] = [PaymentMethod.Paynet]
+
+export const MANUAL_METHODS = PAYMENT_METHODS.filter(method => !SYSTEM_METHODS.includes(method))
 
 export enum PaymentStatus {
   Unpaid = 'unpaid',

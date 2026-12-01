@@ -7,6 +7,7 @@ import { LeadEventEntity, LeadEventKind } from '~/modules/leads/lead-event.entit
 import { OrderEntity } from '../order.entity'
 import { DocumentKind, OrderDocumentEntity } from '../order-document.entity'
 import { esimAffiliateOn, esimoAffiliate } from '~/modules/esim/esim.links'
+import { PAYNET_SERVICE_NAME, paynetOn } from '~/modules/paynet/paynet.config'
 import { buildDocument } from './pdf.builder'
 import type { DocumentFlavour } from './pdf.builder'
 import type { IDocumentMoney } from './document-lines'
@@ -149,6 +150,9 @@ export class DocumentsService {
       note: order.note,
       supplierOrderId: order.supplierOrderId,
       esim: esimAffiliateOn() && trip.product !== 'esim' ? esimoAffiliate() : undefined,
+      paynet: paynetOn() && (money?.balanceUzs ?? 0) > 0 && !['cancelled', 'completed'].includes(order.status)
+        ? { service: PAYNET_SERVICE_NAME, number: String(order.orderNo) }
+        : undefined,
     })
 
     const kind = flavour === 'offer' ? DocumentKind.Offer : DocumentKind.Invoice

@@ -265,7 +265,14 @@ export class OrdersService {
     return (await this.itemsService.byOrder([orderId])).get(orderId) ?? []
   }
 
-  async moneyContextOf(orderId: string): Promise<{ depositPercent: number | null, legacyPaid: boolean, supplierId: string | null, currency: string }> {
+  async moneyContextOf(orderId: string): Promise<{
+    depositPercent: number | null
+    legacyPaid: boolean
+    supplierId: string | null
+    currency: string
+    orderNo: number
+    status: string
+  }> {
     const order = await this.orders.findOne({ where: { id: orderId } })
 
     return {
@@ -273,6 +280,8 @@ export class OrdersService {
       legacyPaid: order?.legacyPaid ?? false,
       supplierId: order ? supplierOf(order) : null,
       currency: order?.priceCurrency ?? '',
+      orderNo: Number(order?.orderNo ?? 0),
+      status: order?.status ?? '',
     }
   }
 
@@ -413,7 +422,7 @@ export class OrdersService {
     return (await this.payloads([order]))[0]!
   }
 
-  async customerMoney(orderId: string): Promise<IDocumentMoney & { paymentStatus: string }> {
+  async customerMoney(orderId: string): Promise<IDocumentMoney & { paymentStatus: string, depositUzs: number, depositMet: boolean }> {
     const order = await this.orders.findOne({ where: { id: orderId } })
 
     if (!order) throw new NotFoundException('Order not found')
@@ -424,6 +433,8 @@ export class OrdersService {
     return {
       ...documentMoneyOf(valued(items.get(orderId) ?? [], money), money),
       paymentStatus: money?.paymentStatus ?? 'unpaid',
+      depositUzs: money?.depositUzs ?? 0,
+      depositMet: money?.depositMet ?? false,
     }
   }
 

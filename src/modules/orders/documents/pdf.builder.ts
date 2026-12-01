@@ -37,6 +37,11 @@ export interface IDocumentEsim {
   discount_percent: number
 }
 
+export interface IDocumentPaynet {
+  service: string
+  number: string
+}
+
 export interface IDocumentData {
   number: string
   issuedOn: Date
@@ -47,6 +52,7 @@ export interface IDocumentData {
   note: string
   supplierOrderId: string
   esim?: IDocumentEsim
+  paynet?: IDocumentPaynet
 }
 
 type IParty = IDocumentParty
@@ -151,6 +157,7 @@ export function buildDocument(flavour: DocumentFlavour, data: IDocumentData): Pr
   trip(doc, data)
   services(doc, data)
   totals(doc, flavour, data)
+  if (flavour === 'invoice' && data.paynet) paynet(doc, data.paynet)
   if (data.esim) esim(doc, data.esim)
   footer(doc, flavour)
 
@@ -404,6 +411,26 @@ function esim(doc: PDFKit.PDFDocument, promo: IDocumentEsim): void {
 
   doc.fillColor(NAVY).font('mono').fontSize(13).text(promo.code, textX, top + pad + 2, { lineBreak: false })
   doc.fillColor(SLATE).font('body').fontSize(9.5).text(text, textX, top + pad + 22, { width: textWidth })
+
+  doc.y = top + height + 12
+}
+
+function paynet(doc: PDFKit.PDFDocument, pay: IDocumentPaynet): void {
+  const pad = 12
+  const numberWidth = 132
+  const textX = MARGIN + pad + numberWidth + pad
+  const textWidth = WIDTH - MARGIN - pad - textX
+  const text = `Откройте приложение Paynet или подойдите в любую точку Paynet, найдите «${pay.service}» и введите номер заказа. Можно внести депозит или всю сумму — платёж сразу появится в заказе.`
+  const height = Math.max(64, doc.font('body').fontSize(9.5).heightOfString(text, { width: textWidth }) + pad * 2)
+
+  heading(doc, 'Оплата через Paynet', height)
+
+  const top = doc.y
+
+  doc.rect(MARGIN, top, CONTENT, height).fill(SURFACE)
+  doc.fillColor(MUTED).font('body').fontSize(8).text('НОМЕР ЗАКАЗА', MARGIN + pad, top + pad, { width: numberWidth, characterSpacing: 0.6 })
+  doc.fillColor(NAVY).font('mono').fontSize(22).text(pay.number, MARGIN + pad, top + pad + 14, { width: numberWidth, lineBreak: false })
+  doc.fillColor(SLATE).font('body').fontSize(9.5).text(text, textX, top + pad, { width: textWidth })
 
   doc.y = top + height + 12
 }

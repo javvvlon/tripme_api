@@ -17,6 +17,7 @@ import { MessagesService } from '~/modules/messages/messages.service'
 import { DocumentKind } from '~/modules/orders/order-document.entity'
 import type { IUploadedFile } from '~/shared/storage/storage.service'
 import type { ITravellerInput, ITravellerPayload } from './traveller.rules'
+import { PAYNET_SERVICE_NAME, paynetOn } from '~/modules/paynet/paynet.config'
 
 /**
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
@@ -54,6 +55,9 @@ export interface ICustomerOrderDetail extends ICustomerOrder {
   rates_date: string | null
   rates_basis: 'operator' | 'cbu' | null
   payment_status: string
+  deposit_uzs: number
+  deposit_met: boolean
+  paynet: { service: string, number: number, deposit_due_uzs: number } | null
 }
 
 export interface ICustomerRequest {
@@ -185,6 +189,15 @@ export class AccountService {
       rates_date: money.ratesDate,
       rates_basis: money.ratesBasis,
       payment_status: money.paymentStatus,
+      deposit_uzs: money.depositUzs,
+      deposit_met: money.depositMet,
+      paynet: paynetOn() && !['cancelled', 'completed'].includes(row.status) && !row.legacyPaid && money.balanceUzs > 0
+        ? {
+            service: PAYNET_SERVICE_NAME,
+            number: Number(row.orderNo ?? 0),
+            deposit_due_uzs: money.depositMet ? 0 : Math.min(money.balanceUzs, Math.max(0, Math.ceil(money.depositUzs - money.receivedUzs))),
+          }
+        : null,
       history: events.map(event => ({
         from: event.fromStatus,
         to: event.toStatus,

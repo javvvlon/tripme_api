@@ -24,4 +24,15 @@ describe('order PDF', () => {
     expect(withEsim.subarray(0, 5).toString()).toBe('%PDF-')
     expect(withEsim.length).toBeGreaterThan(plain.length + 10_000)
   })
+
+  it('adds the Paynet block to the invoice only', async () => {
+    const paynet = { service: 'TripMe', number: '1024' }
+    const invoice = await buildDocument('invoice', data)
+    const invoiceWithPaynet = await buildDocument('invoice', { ...data, paynet })
+    const offer = await buildDocument('offer', data)
+    const offerWithPaynet = await buildDocument('offer', { ...data, paynet })
+
+    expect(invoiceWithPaynet.length).toBeGreaterThan(invoice.length)
+    expect(Math.abs(offerWithPaynet.length - offer.length)).toBeLessThan(64)
+  })
 })
