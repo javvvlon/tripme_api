@@ -251,7 +251,6 @@ Callback URLs keep the host `api.tripme.uz`, so none of them change. What change
 | Eskiz SMS | outbound + delivery callback | callback built from `API_PUBLIC_URL` (`/api/v1/sms/eskiz/callback?key=…`) | None for the URL. If an IP whitelist is enabled in my.eskiz.uz, add `<VPS_IP>`. |
 | Payme (eSIM) | callback to us | `/api/v1/esim/payme`, set in the merchant cabinet | None for the URL. Check whether the cabinet restricts by IP. |
 | Click (eSIM) | callback to us | `/api/v1/esim/click/prepare`, `/complete` | Same as Payme. |
-| Paynet (parked branch) | callback to us | Paynet allowlists merchant server IPs | Give them `<VPS_IP>` at launch. |
 | Telegram bot | webhook | `TELEGRAM_WEBHOOK_URL` | None. The API calls setWebhook on every start. |
 | IOKA eSIM, eSIMo | outbound | token auth | If IOKA allowlists IPs, send `<VPS_IP>`. |
 | Tour operators (SAMO) | outbound | public search; Centrum needs an agent login | If an operator binds agent sessions or B2B access to an IP, re-register it. |
