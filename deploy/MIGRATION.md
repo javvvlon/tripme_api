@@ -259,7 +259,7 @@ Callback URLs keep the host `api.tripme.uz`, so none of them change. What change
 | IOKA eSIM, eSIMo | outbound | token auth | If IOKA allowlists IPs, send `<VPS_IP>`. |
 | Tour operators (SAMO) | outbound | public search; Centrum needs an agent login | If an operator binds agent sessions or B2B access to an IP, re-register it. |
 | Gemini | outbound | Google API | Region checked in step 8. |
-| Vercel site | outbound to us | `NUXT_PUBLIC_API_BASE` stays `https://api.tripme.uz/api/v1` | None. |
+| Vercel site | outbound to us | `NUXT_PUBLIC_API_BASE` must be `https://api.tripme.uz/api/v1` | Check it before step 9: until 2026-12-02 it held Railway's own URL (`tripmeapi-production.up.railway.app`), so the DNS switch alone left the site on Railway. Change it and redeploy the site right after step 5. |
 | Site revalidation | outbound from us | `SITE_REVALIDATE_URL` | None. |
 
 ## 11. Watch (first days)

@@ -1,9 +1,7 @@
 # Build the API image, push it to GHCR, and release it on the Uzbekistan VPS.
 #
-# Manual only until cutover: Railway still deploys every push to main, and
-# running both on push would point two APIs at two databases. To switch to
-# push deploys after cutover, uncomment the "push" block below (see
-# deploy/MIGRATION.md, step 12).
+# Runs on every push to main since the cutover on 2026-12-02 (Railway's auto
+# deploy is off), and by hand from the Actions tab.
 #
 # Secrets (Settings -> Secrets and variables -> Actions):
 #   VPS_HOST         IP or hostname of the VPS
@@ -11,8 +9,8 @@
 #   VPS_SSH_KEY      private key of ~/.ssh/tripme_vps_deploy (whole file)
 #   VPS_KNOWN_HOSTS  output of: ssh-keyscan -t ed25519 <VPS_HOST>
 # Optional repository variable:
-#   VPS_HEALTH_URL   e.g. https://api.tripme.uz/api/v1/health, checked from
-#                    GitHub after the release (leave unset before cutover)
+#   VPS_HEALTH_URL   https://api.tripme.uz/api/v1/health, checked from
+#                    GitHub after the release
 
 name: Deploy API to VPS
 
@@ -23,8 +21,8 @@ on:
         description: Run database migrations before switching
         type: boolean
         default: true
-  # push:
-  #   branches: [main]
+  push:
+    branches: [main]
 
 concurrency:
   group: deploy-vps
