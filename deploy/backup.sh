@@ -100,7 +100,8 @@ case "$TARGET" in
   ssh)
     : "${BACKUP_SSH_TARGET:?set BACKUP_SSH_TARGET in backup.env}"
     log "rsync to $BACKUP_SSH_TARGET"
-    rsync -a --delete --partial --exclude '.*.partial' \
+    rsync -a --delete --delete-excluded --partial --exclude '.*.partial' \
+      --include '/db/***' --include '/storage/***' --include '/storage-trash/***' --include '/LAST_SUCCESS' --exclude '*' \
       -e "ssh -i ${BACKUP_SSH_KEY:-/root/.ssh/tripme_backup} -p ${BACKUP_SSH_PORT:-22} -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=${BACKUP_SSH_KNOWN_HOSTS:-$TRIPME_DIR/backup_known_hosts}" \
       "$BACKUP_DIR/" "${BACKUP_SSH_TARGET%/}/"
     ;;
@@ -119,7 +120,8 @@ case "$TARGET" in
       -e RCLONE_CONFIG_OFFSITE_REGION -e RCLONE_CONFIG_OFFSITE_FORCE_PATH_STYLE \
       -e RCLONE_CONFIG_OFFSITE_ACCESS_KEY_ID -e RCLONE_CONFIG_OFFSITE_SECRET_ACCESS_KEY \
       rclone sync /backups "offsite:$BACKUP_S3_BUCKET/${BACKUP_S3_PREFIX:-tripme}" \
-      --exclude '.*.partial' --stats 0 -q
+      --filter '- .*.partial' --filter '+ /db/**' --filter '+ /storage/**' --filter '+ /storage-trash/**' \
+      --filter '+ /LAST_SUCCESS' --filter '- **' --delete-excluded --stats 0 -q
     ;;
   *)
     die "BACKUP_TARGET must be ssh, s3 or none (got $TARGET)"

@@ -51,7 +51,8 @@ The cutover runbook is [MIGRATION.md](MIGRATION.md); restores are in
 | `garage/garage.toml` | Single-node Garage. Its secrets come from `.env`. |
 | `.env.server.example` | Every variable the server needs, grouped and documented. |
 | `bootstrap.sh` | Idempotent first-time setup of Ubuntu 24.04. |
-| `backup.sh`, `backup.env.example`, `systemd/` | The nightly backup and the timer that runs it. |
+| `backup.sh`, `backup.env.example`, `systemd/` | The nightly backup and the timer that runs it. Only `db/`, `storage/`, `storage-trash/` and `LAST_SUCCESS` leave the server, so other files in `backups/` (such as a migration dump) stay local. |
+| `backup-host.sh` | Idempotent setup of the second VPS that receives the backups: admin user, `tripme-backup` user with an rrsync-only key, SSH hardening, ufw, fail2ban. |
 | `scripts/deploy.sh` | Releases one image: pull, migrate in a one-off container, recreate api, health check, and automatic rollback. |
 | `scripts/storage-init.sh` | Garage layout, access key, bucket and public reads. Idempotent. |
 | `scripts/db-dump-supabase.sh`, `scripts/db-import.sh` | Cutover dump, and restores of any dump. |

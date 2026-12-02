@@ -112,7 +112,11 @@ Then set up backups, as root:
    sudo ssh-keygen -t ed25519 -N "" -f /root/.ssh/tripme_backup
    sudo sh -c 'ssh-keyscan -t ed25519 <backup-host> > /opt/tripme/backup_known_hosts'
    ```
-3. On the backup host, add the key restricted with `rrsync` (see `backup.env.example`).
+3. Set up the backup host with `backup-host.sh` (usage in its header). Then give the app server's key write access to the backup folder only, through rrsync and from the app server's private address:
+   ```bash
+   ssh deploy@<backup-host> 'sudo BACKUP_PUBKEY="$(cat)" BACKUP_FROM=<app-private-ip> bash /opt/tripme-backup-host/backup-host.sh' < tripme_backup.pub
+   ```
+4. Eskiz drops traffic between two VMs on their public addresses. Put both on a VXLAN in VMmanager (VM page → IP addresses → Add an IP address) and use the private addresses in `BACKUP_SSH_TARGET`, the keyscan and `BACKUP_FROM`.
 
 ## 5. Temporary hostname
 

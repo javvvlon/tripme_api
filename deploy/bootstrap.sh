@@ -177,8 +177,16 @@ note "$(docker --version 2>/dev/null); $(docker compose version 2>/dev/null)"
 step "swap $SWAP_SIZE, swappiness $SWAPPINESS"
 want_kb=$(( ${SWAP_SIZE%G} * 1024 * 1024 ))
 have_kb="$(awk 'NR > 1 { sum += $3 } END { print sum + 0 }' /proc/swaps)"
-if grep -q '^/swapfile ' /proc/swaps; then
-  note "/swapfile already active"
+swapfile_kb="$(awk '$1 == "/swapfile" { print $3 }' /proc/swaps)"
+if [ -n "$swapfile_kb" ] && [ "$swapfile_kb" -lt $(( want_kb * 9 / 10 )) ]; then
+  note "/swapfile is $(( swapfile_kb / 1024 )) MB: growing it to $SWAP_SIZE"
+  swapoff /swapfile
+  rm -f /swapfile
+  swapfile_kb=""
+  have_kb="$(awk 'NR > 1 { sum += $3 } END { print sum + 0 }' /proc/swaps)"
+fi
+if [ -n "$swapfile_kb" ]; then
+  note "/swapfile already active ($(( swapfile_kb / 1024 )) MB)"
 elif [ "$have_kb" -ge $(( want_kb * 9 / 10 )) ]; then
   note "existing swap ($(( have_kb / 1024 )) MB) already covers $SWAP_SIZE"
 else
