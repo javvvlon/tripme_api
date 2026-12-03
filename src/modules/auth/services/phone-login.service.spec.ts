@@ -432,6 +432,35 @@ describe('limits around the code', () => {
     expect((await service.send(PHONE, 'ru', '10.0.0.1')).sent).toBe(true)
   })
 
+  it('tells the apps why a code is refused and how long to wait', async () => {
+    await service.send(PHONE, 'ru', '10.0.0.1')
+
+    expect((await failure(service.send(PHONE, 'ru', '10.0.0.1'))).body).toMatchObject({ code: 'too_many_requests', reason: 'cooldown', retry_after: 60 })
+
+    for (let index = 0; index < MAX_ATTEMPTS - 1; index++) await failure(verify(wrong()))
+
+    const last = await failure(verify(wrong()))
+
+    expect(last.body).toMatchObject({ code: 'invalid_code', attempts_left: 0 })
+    expect(Number(last.body.retry_after)).toBeGreaterThan(14 * 60)
+
+    const spent = await failure(verify(lastCode()))
+
+    expect(spent.status).toBe(429)
+    expect(spent.body).toMatchObject({ code: 'too_many_attempts', reason: 'locked' })
+    expect(Number(spent.body.retry_after)).toBeGreaterThan(14 * 60)
+
+    codes.rows[0].createdAt = new Date(Date.now() - 90_000)
+
+    expect((await failure(service.send(PHONE, 'ru', '10.0.0.1'))).body).toMatchObject({ code: 'too_many_requests', reason: 'locked' })
+  })
+
+  it('names the per-address limit as such', async () => {
+    for (let index = 0; index < 30; index++) await service.send(`+9989000${String(index).padStart(5, '0')}`, 'ru', '10.0.0.9')
+
+    expect((await failure(service.send('+998909999999', 'ru', '10.0.0.9'))).body).toMatchObject({ code: 'too_many_requests', reason: 'address' })
+  })
+
   it('sends one SMS when two devices ask for a code at the same moment, and that code works', async () => {
     smsDelay = 20
 

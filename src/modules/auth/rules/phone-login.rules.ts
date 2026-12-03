@@ -39,8 +39,9 @@ export function readPhone(raw: unknown): PhoneReading {
   if (!WRITTEN_PHONE.test(written)) return { problem: 'invalid_phone' }
 
   const all = written.replace(/\D/g, '')
-  const abroad = written.startsWith('+') || all.startsWith('00')
-  const digits = all.startsWith('00') ? all.slice(2) : all
+  const dialled = !written.startsWith('+') && all.length > 9 && all.startsWith('00')
+  const abroad = written.startsWith('+') || dialled
+  const digits = dialled ? all.slice(2) : all
   const key = abroad ? digits : national(digits) ?? digits
 
   const shortest = abroad ? 8 : 11

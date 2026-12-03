@@ -43,6 +43,12 @@ describe('phone normalisation', () => {
     for (const raw of written) expect(e164(raw), raw).toBe('+998901234567')
   })
 
+  it('reads a national number on the unused operator code 00 (review numbers) as Uzbek', () => {
+    expect(e164('000000001')).toBe('+998000000001')
+    expect(e164('00 000 00 01')).toBe('+998000000001')
+    expect(e164('+998 00 000 00 01')).toBe('+998000000001')
+  })
+
   it('keeps a national number on code 99 that starts like the country code', () => {
     expect(e164('99 812 34 56')).toBe('+998998123456')
     expect(e164('998998123456')).toBe('+998998123456')

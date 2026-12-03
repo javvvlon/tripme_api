@@ -17,6 +17,7 @@ import {
   CODE_TTL_MS,
   HOUR_MS,
   IP_SENDS,
+  LOCKOUT_MS,
   IP_VERIFIES,
   MAX_ATTEMPTS,
   RESEND_AFTER_MS,
@@ -29,7 +30,7 @@ import {
   phoneTestMode,
   sendWindow,
 } from '~/modules/auth/rules/phone-login.rules'
-import type { IPhoneTestMode, ISendWindow } from '~/modules/auth/rules/phone-login.rules'
+import type { IPhoneTestMode, ISendWindow, SendRefusal } from '~/modules/auth/rules/phone-login.rules'
 import type { IPhoneCodeSent } from '~/modules/auth/contracts/auth'
 
 /**
@@ -39,14 +40,23 @@ const SMS_CLOSED = 'Отправка SMS пока недоступна'
 
 const waitText = (seconds: number): string => seconds < 60 ? `${seconds} с` : `${Math.ceil(seconds / 60)} мин`
 
-const tooMany = (code: string, message: string, retryAfter?: number): HttpException =>
-  new HttpException({ statusCode: 429, code, message, ...(retryAfter ? { retry_after: retryAfter } : {}) }, HttpStatus.TOO_MANY_REQUESTS)
+type WaitReason = SendRefusal | 'address'
+
+const tooMany = (code: string, message: string, retryAfter: number, reason: WaitReason): HttpException =>
+  new HttpException({ statusCode: 429, code, message, reason, ...(retryAfter > 0 ? { retry_after: retryAfter } : {}) }, HttpStatus.TOO_MANY_REQUESTS)
+
+const lockLeft = (code: Pick<IPhoneCode, 'createdAt'>, now: Date): number =>
+  Math.max(0, Math.ceil((code.createdAt.getTime() + LOCKOUT_MS - now.getTime()) / 1000))
 
 const expired = (): GoneException =>
   new GoneException({ statusCode: 410, code: 'code_expired', message: 'Срок действия кода истёк. Запросите новый код.' })
 
-const exhausted = (): HttpException =>
-  tooMany('too_many_attempts', 'Слишком много неверных попыток. Запросите новый код.')
+const exhausted = (retryAfter: number): HttpException => tooMany(
+  'too_many_attempts',
+  retryAfter ? `Слишком много неверных попыток. Новый код можно запросить через ${waitText(retryAfter)}.` : 'Слишком много неверных попыток. Запросите новый код.',
+  retryAfter,
+  'locked',
+)
 
 export const smsFailed = (): ServiceUnavailableException => new ServiceUnavailableException({
   statusCode: 503,
@@ -54,11 +64,14 @@ export const smsFailed = (): ServiceUnavailableException => new ServiceUnavailab
   message: 'Не удалось отправить SMS. Попробуйте ещё раз чуть позже.',
 })
 
-const wrongCode = (left: number): BadRequestException => new BadRequestException({
+const wrongCode = (left: number, retryAfter = 0): BadRequestException => new BadRequestException({
   statusCode: 400,
   code: 'invalid_code',
-  message: left ? `Неверный код. Осталось попыток: ${left}` : 'Неверный код. Попытки закончились — запросите новый код.',
+  message: left
+    ? `Неверный код. Осталось попыток: ${left}`
+    : `Неверный код. Попытки закончились, новый код можно запросить через ${waitText(retryAfter || LOCKOUT_MS / 1000)}.`,
   attempts_left: left,
+  ...(left ? {} : { retry_after: retryAfter }),
 })
 
 export interface IPhoneCodeOptions {
@@ -101,7 +114,7 @@ export class PhoneCodeService {
     const lock = `auth:phone-code:lock:${purpose}:${key}`
 
     if (!await this.store.claim(lock, SEND_LOCK_MS)) {
-      throw tooMany('too_many_requests', 'Код уже отправлен. Новый можно запросить через минуту.', RESEND_AFTER_MS / 1000)
+      throw tooMany('too_many_requests', 'Код уже отправлен. Новый можно запросить через минуту.', RESEND_AFTER_MS / 1000, 'cooldown')
     }
 
     try {
@@ -122,13 +135,13 @@ export class PhoneCodeService {
     const state = codeState(stored, now)
 
     if (!stored || state === 'expired') throw expired()
-    if (state === 'exhausted') throw exhausted()
+    if (state === 'exhausted') throw exhausted(lockLeft(stored, now))
     if (!isCodeShape(code)) throw wrongCode(attemptsLeft(stored.attempts))
 
     const attempts = await this.codes.claimAttempt(stored.id, now)
 
-    if (attempts === null) throw codeState(await this.codes.latestFor(purpose, key, userId), now) === 'exhausted' ? exhausted() : expired()
-    if (!codeMatches(code, stored.codeHash)) throw wrongCode(attemptsLeft(attempts))
+    if (attempts === null) throw codeState(await this.codes.latestFor(purpose, key, userId), now) === 'exhausted' ? exhausted(lockLeft(stored, now)) : expired()
+    if (!codeMatches(code, stored.codeHash)) throw wrongCode(attemptsLeft(attempts), lockLeft(stored, now))
 
     return stored.id
   }
@@ -192,14 +205,16 @@ export class PhoneCodeService {
   private async limitIp(slot: string, rule: { limit: number, windowMs: number }): Promise<void> {
     const hit = await this.window.hit(slot, rule.limit, rule.windowMs)
 
-    if (!hit.allowed) throw tooMany('too_many_requests', `Слишком много запросов. Повторите через ${waitText(hit.retryAfter)}.`, hit.retryAfter)
+    if (!hit.allowed) throw tooMany('too_many_requests', `Слишком много запросов. Повторите через ${waitText(hit.retryAfter)}.`, hit.retryAfter, 'address')
   }
 }
 
 function refused(window: ISendWindow): HttpException {
   const wait = waitText(window.retryAfter)
+  const reason = window.reason ?? 'cooldown'
+  const message = reason === 'locked'
+    ? `Слишком много неверных попыток. Повторите через ${wait}.`
+    : `Слишком много запросов кода. Повторите через ${wait}.`
 
-  if (window.reason === 'locked') return tooMany('too_many_requests', `Слишком много неверных попыток. Повторите через ${wait}.`, window.retryAfter)
-
-  return tooMany('too_many_requests', `Слишком много запросов кода. Повторите через ${wait}.`, window.retryAfter)
+  return tooMany('too_many_requests', message, window.retryAfter, reason)
 }
