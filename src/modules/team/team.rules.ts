@@ -1,5 +1,6 @@
 import { randomInt } from 'node:crypto'
 import { UserRole } from '~/modules/auth/contracts/auth'
+import type { IPhoneMatch } from '~/modules/auth/rules/phone-login.rules'
 
 /**
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
@@ -23,3 +24,6 @@ export function temporaryPassword(pick: (max: number) => number = randomInt): st
 }
 
 export const isEmail = (value: string): boolean => EMAIL.test(value)
+
+export const phoneTakenByOther = (holders: Pick<IPhoneMatch, 'id'>[], selfId: string | null): boolean =>
+  holders.some(holder => holder.id !== selfId)

@@ -1,5 +1,5 @@
 import { Logger } from '@nestjs/common'
-import { In } from 'typeorm'
+import { In, MoreThan } from 'typeorm'
 import type { Repository } from 'typeorm'
 import { SmsMessageEntity } from './sms-message.entity'
 import type { IDeliveryUpdate } from './sms.rules'
@@ -24,6 +24,7 @@ export interface ISmsRecords {
   start(row: ISmsStart): Promise<string | null>
   finish(id: string, changes: ISmsFinish): Promise<void>
   delivered(provider: string, update: IDeliveryUpdate, ref: string | null): Promise<number>
+  lastStatus(kind: string, phoneKey: string, since: Date): Promise<string | null>
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -69,5 +70,20 @@ export class SmsRecords implements ISmsRecords {
     const { affected } = await this.rows.update({ provider, providerId: In(update.providerIds) }, changes)
 
     return affected ?? 0
+  }
+
+  async lastStatus(kind: string, phoneKey: string, since: Date): Promise<string | null> {
+    try {
+      const row = await this.rows.findOne({
+        where: { kind, phoneKey, createdAt: MoreThan(since) },
+        order: { createdAt: 'DESC' },
+        select: { id: true, status: true },
+      })
+
+      return row?.status ?? null
+    }
+    catch {
+      return null
+    }
   }
 }

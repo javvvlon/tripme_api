@@ -4,6 +4,8 @@ import { AuthService } from '~/modules/auth/services/auth.service'
 import { VerificationService } from '~/modules/auth/services/verification.service'
 import { AuthGuard, clientIp } from '~/modules/auth/guards/auth.guard'
 import { CurrentUser } from '~/modules/auth/decorators'
+import { assertEmailLogin, requestLocale } from '~/modules/auth/rules/sms-only.rules'
+import { parseUzPhone } from '~/modules/auth/validation/payloads'
 import type { IAccessTokenClaims, IPhoneCodeSent, IUserRaw } from '~/modules/auth/contracts/auth'
 
 /**
@@ -38,20 +40,32 @@ export class ProfileController {
   @HttpCode(204)
   async password(
     @CurrentUser() claims: IAccessTokenClaims,
-    @Body() body: { current_password?: string, new_password?: string, new?: string },
+    @Body() body: { current_password?: string, new_password?: string, new?: string, locale?: string },
+    @Req() request: Request,
   ): Promise<void> {
+    assertEmailLogin(localeOf(body, request))
+
     await this.auth.changePassword(claims.sub, body?.current_password ?? '', body?.new_password ?? body?.new ?? '')
   }
 
   @Post('profile/phone/send-code')
-  @HttpCode(204)
-  async sendPhoneCode(@CurrentUser() claims: IAccessTokenClaims, @Body() body: { locale?: string }): Promise<void> {
-    await this.verification.sendPhoneCode(claims.sub, typeof body?.locale === 'string' ? body.locale : 'ru')
+  @HttpCode(200)
+  async sendPhoneCode(
+    @CurrentUser() claims: IAccessTokenClaims,
+    @Body() body: { phone_number?: unknown, locale?: string },
+    @Req() request: Request,
+  ): Promise<IPhoneCodeSent> {
+    return this.verification.sendPhoneCode(claims.sub, newPhone(body), localeOf(body, request), clientIp(request))
   }
 
   @Post('profile/phone/verify')
-  async verifyPhone(@CurrentUser() claims: IAccessTokenClaims, @Body() body: { code?: string }): Promise<IUserRaw> {
-    await this.verification.verifyPhone(claims.sub, String(body?.code ?? ''))
+  @HttpCode(200)
+  async verifyPhone(
+    @CurrentUser() claims: IAccessTokenClaims,
+    @Body() body: { code?: unknown, phone_number?: unknown },
+    @Req() request: Request,
+  ): Promise<IUserRaw> {
+    await this.verification.verifyPhone(claims.sub, newPhone(body), String(body?.code ?? '').trim(), clientIp(request))
 
     return (await this.auth.profile(claims.sub)).toPublic()
   }
@@ -59,7 +73,7 @@ export class ProfileController {
   @Post('profile/delete/send-code')
   @HttpCode(200)
   async sendDeletionCode(@CurrentUser() claims: IAccessTokenClaims, @Body() body: { locale?: string }, @Req() request: Request): Promise<IPhoneCodeSent> {
-    return this.auth.sendDeletionCode(claims.sub, typeof body?.locale === 'string' ? body.locale.slice(0, 5) : 'ru', clientIp(request))
+    return this.auth.sendDeletionCode(claims.sub, localeOf(body, request), clientIp(request))
   }
 
   @Delete('profile')
@@ -70,3 +84,8 @@ export class ProfileController {
     await this.auth.deleteAccount(claims.sub, proof, clientIp(request))
   }
 }
+
+const localeOf = (body: unknown, request: Request) => requestLocale(body, request.headers['accept-language'])
+
+const newPhone = (body: { phone_number?: unknown } | null | undefined): string | null =>
+  body?.phone_number === undefined || body.phone_number === null || body.phone_number === '' ? null : parseUzPhone(body.phone_number)

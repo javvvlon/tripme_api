@@ -26,6 +26,10 @@ class Records implements ISmsRecords {
   async delivered(): Promise<number> {
     return 0
   }
+
+  async lastStatus(): Promise<string | null> {
+    return null
+  }
 }
 
 function setup(options: { fail?: Error, secret?: string, apiUrl?: string, dev?: Array<'sms' | 'email'>, notifications?: boolean } = {}) {

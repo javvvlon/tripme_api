@@ -28,6 +28,20 @@ describe('MemoryStore', () => {
     expect(await store.get('a')).toBeNull()
     expect(await store.get('c')).toBe('3')
   })
+
+  it('lets only one of two simultaneous claims through until it is released or runs out', async () => {
+    vi.useFakeTimers()
+    const store = new MemoryStore()
+
+    expect(await Promise.all([store.claim('lock', 1000), store.claim('lock', 1000)])).toEqual([true, false])
+
+    await store.release('lock')
+    expect(await store.claim('lock', 1000)).toBe(true)
+
+    vi.advanceTimersByTime(1001)
+    expect(await store.claim('lock', 1000)).toBe(true)
+    vi.useRealTimers()
+  })
 })
 
 describe('packText', () => {

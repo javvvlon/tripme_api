@@ -7,12 +7,12 @@ import { DeliveryError, MESSENGER } from '~/shared/messaging/messenger'
 import type { Channel, IMessenger } from '~/shared/messaging/messenger'
 import { messageText, smsText } from '~/shared/messaging/templates'
 import type { MessageKind } from '~/shared/messaging/templates'
-import { phoneKey } from '~/shared/helpers/phone'
 import { SessionRepository } from '~/modules/auth/repositories/session.repository'
+import { e164 } from '~/modules/auth/rules/phone-login.rules'
 import { PasswordService } from './password.service'
 import { TokenService } from './token.service'
-import { smsFailed } from './phone-code.service'
-import type { ITokenPair } from '~/modules/auth/contracts/auth'
+import { PhoneCodeService, smsFailed } from './phone-code.service'
+import type { IPhoneCodeSent, ITokenPair } from '~/modules/auth/contracts/auth'
 import type { IRequestContext } from './auth.service'
 
 /**
@@ -34,6 +34,7 @@ export class VerificationService {
     private readonly tokens: TokenService,
     private readonly sessions: SessionRepository,
     private readonly passwords: PasswordService,
+    private readonly phoneCodes: PhoneCodeService,
     @Inject(MESSENGER) private readonly messenger: IMessenger,
   ) {}
 
@@ -73,36 +74,35 @@ export class VerificationService {
     return this.tokens.issue(user, context)
   }
 
-  async sendPhoneCode(userId: string, locale = 'ru'): Promise<void> {
-    if (!this.messenger.available('sms')) throw new ConflictException('Phone confirmation is not available yet')
+  async sendPhoneCode(userId: string, phone: string | null, locale: string, ip: string): Promise<IPhoneCodeSent> {
+    const target = await this.phoneTarget(userId, phone)
 
-    const user = await this.users.findById(userId)
-
-    if (!user) throw new NotFoundException('User not found')
-
-    const phone = phoneKey(user.get('phoneNumber'))
-
-    if (!phone) throw new BadRequestException('Add a phone number first')
-    if (user.get('phoneVerified')) return
-
-    const code = await this.issue(userId, 'phone', phone)
-
-    await this.deliver('sms', `+${phone}`, 'phone_code', locale, code)
+    return this.phoneCodes.send('phone', target, 'phone_code', locale, ip, userId)
   }
 
-  async verifyPhone(userId: string, code: string): Promise<void> {
+  async verifyPhone(userId: string, phone: string | null, code: string, ip: string): Promise<void> {
+    const target = await this.phoneTarget(userId, phone)
+
+    await this.phoneCodes.consume(await this.phoneCodes.check('phone', target, code, ip, userId))
+    await this.users.confirmPhone(userId, target)
+    await this.notify('phone', userId, target.slice(1))
+  }
+
+  private async phoneTarget(userId: string, phone: string | null): Promise<string> {
     const user = await this.users.findById(userId)
 
-    if (!user) throw new NotFoundException('User not found')
+    if (!user || user.get('deleted')) throw new NotFoundException('User not found')
 
-    const phone = phoneKey(user.get('phoneNumber'))
+    const current = e164(user.get('phoneNumber'))
+    const target = phone ?? current
 
-    if (!phone || !await this.codes.consume(userId, code.trim(), 'phone', phone)) {
-      throw new BadRequestException('That code is invalid or has expired')
+    if (!target) throw new BadRequestException({ statusCode: 400, code: 'no_phone', message: 'Укажите номер телефона' })
+
+    if (target === current && user.get('phoneVerified')) {
+      throw new ConflictException({ statusCode: 409, code: 'phone_unchanged', message: 'Этот номер уже подтверждён в вашем аккаунте' })
     }
 
-    await this.users.markPhoneVerified(userId, true)
-    await this.notify('phone', userId, phone)
+    return target
   }
 
   async phoneConfirmed(userId: string, phone: string): Promise<void> {

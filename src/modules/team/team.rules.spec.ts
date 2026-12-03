@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { UserRole } from '~/modules/auth/contracts/auth'
-import { canManage, isEmail, temporaryPassword } from './team.rules'
+import { canManage, isEmail, phoneTakenByOther, temporaryPassword } from './team.rules'
 
 describe('canManage', () => {
   it('lets an admin manage every staff role', () => {
@@ -28,5 +28,14 @@ describe('isEmail', () => {
   it('needs a name, an at sign and a domain', () => {
     expect(isEmail('agent@tripme.uz')).toBe(true)
     expect(isEmail('agent@tripme')).toBe(false)
+  })
+})
+
+describe('phoneTakenByOther', () => {
+  it('lets a member keep their own number and refuses one any other account holds', () => {
+    expect(phoneTakenByOther([], null)).toBe(false)
+    expect(phoneTakenByOther([{ id: 'me' }], 'me')).toBe(false)
+    expect(phoneTakenByOther([{ id: 'me' }, { id: 'client' }], 'me')).toBe(true)
+    expect(phoneTakenByOther([{ id: 'client' }], null)).toBe(true)
   })
 })

@@ -6,7 +6,7 @@ import { MAX_ATTEMPTS, hashCode } from '~/modules/auth/rules/phone-login.rules'
 
 export type CodePurpose = 'email' | 'phone' | 'reset' | 'login' | 'delete_account' | 'sign'
 
-export type PhoneCodePurpose = Extract<CodePurpose, 'login' | 'delete_account' | 'sign'>
+export type PhoneCodePurpose = Extract<CodePurpose, 'login' | 'delete_account' | 'phone' | 'sign'>
 
 export interface IPhoneCode {
   id: string
@@ -14,6 +14,7 @@ export interface IPhoneCode {
   expiresAt: Date
   consumedAt: Date | null
   attempts: number
+  createdAt: Date
 }
 
 /**
@@ -94,20 +95,22 @@ export class VerificationRepository {
     const row = await this.codes.findOne({
       where: { purpose, target, ...(userId ? { userId } : {}) },
       order: { createdAt: 'DESC' },
-      select: { id: true, codeHash: true, expiresAt: true, consumedAt: true, attempts: true },
+      select: { id: true, codeHash: true, expiresAt: true, consumedAt: true, attempts: true, createdAt: true },
     })
 
-    return row ? { id: row.id, codeHash: row.codeHash, expiresAt: row.expiresAt, consumedAt: row.consumedAt, attempts: row.attempts } : null
+    return row
+      ? { id: row.id, codeHash: row.codeHash, expiresAt: row.expiresAt, consumedAt: row.consumedAt, attempts: row.attempts, createdAt: row.createdAt }
+      : null
   }
 
-  async claimAttempt(id: string): Promise<number | null> {
+  async claimAttempt(id: string, now: Date = new Date()): Promise<number | null> {
     const result = await this.codes
       .createQueryBuilder()
       .update(VerificationCodeEntity)
       .set({ attempts: () => 'attempts + 1' })
       .where('id = :id', { id })
       .andWhere('consumed_at is null')
-      .andWhere('expires_at > now()')
+      .andWhere('expires_at > :now', { now })
       .andWhere('attempts < :max', { max: MAX_ATTEMPTS })
       .returning(['attempts'])
       .execute()

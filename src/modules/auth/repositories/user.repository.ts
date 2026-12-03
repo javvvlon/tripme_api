@@ -98,12 +98,21 @@ export class UserRepository {
       .andWhere(`${USER_PHONE_KEY_SQL} = :key`, { key })
       .getMany()
 
+    const seen = rows.length
+      ? await this.users.manager.query(
+        'select user_id as id, max(created_at) as at from sessions where user_id = any($1) group by user_id',
+        [rows.map(row => row.id)],
+      ) as Array<{ id: string, at: Date | string }>
+      : []
+    const lastSeen = new Map(seen.map(entry => [entry.id, new Date(entry.at)]))
+
     return rows.map(row => ({
       id: row.id,
       role: row.role,
       phoneVerified: Boolean(row.phoneVerifiedAt),
       archived: Boolean(row.archivedAt),
       createdAt: row.createdAt,
+      lastSeenAt: lastSeen.get(row.id) ?? null,
     }))
   }
 
@@ -154,6 +163,20 @@ export class UserRepository {
       if (isUniqueViolation(error)) throw phoneTaken()
       throw error
     }
+  }
+
+  async confirmPhone(id: string, phone: string): Promise<void> {
+    try {
+      await this.users.update({ id }, { phoneNumber: phone, phoneVerifiedAt: new Date() })
+    }
+    catch (error) {
+      if (isUniqueViolation(error)) throw phoneTaken()
+      throw error
+    }
+  }
+
+  async setStaffPhone(id: string, phone: string): Promise<void> {
+    await this.users.update({ id }, { phoneNumber: phone, phoneVerifiedAt: null })
   }
 
   async anonymise(id: string, passwordHash: string, names: { firstName: string, lastName: string } = { firstName: '', lastName: '' }): Promise<void> {

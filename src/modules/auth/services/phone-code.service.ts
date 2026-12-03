@@ -1,21 +1,27 @@
 import { randomInt } from 'node:crypto'
-import { BadRequestException, GoneException, HttpException, HttpStatus, Inject, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common'
+import { BadRequestException, GoneException, HttpException, HttpStatus, Inject, Injectable, Logger, Optional, ServiceUnavailableException } from '@nestjs/common'
 import { VerificationRepository } from '~/modules/auth/repositories/verification.repository'
-import type { PhoneCodePurpose } from '~/modules/auth/repositories/verification.repository'
+import type { IPhoneCode, PhoneCodePurpose } from '~/modules/auth/repositories/verification.repository'
 import { DeliveryError, MESSENGER } from '~/shared/messaging/messenger'
 import type { IMessenger } from '~/shared/messaging/messenger'
 import { messageText, smsText } from '~/shared/messaging/templates'
 import type { MessageKind } from '~/shared/messaging/templates'
 import { CacheService } from '~/shared/cache/cache.service'
+import type { ICacheStore } from '~/shared/cache/cache.store'
 import { RateWindow } from '~/shared/cache/rate-window'
 import { maskPhone } from '~/shared/messaging/sms.rules'
+import { SMS_RECORDS } from '~/shared/messaging/sms.tokens'
+import type { ISmsRecords } from '~/shared/messaging/sms.records'
 import {
   CODE_LENGTH,
   CODE_TTL_MS,
   HOUR_MS,
   IP_SENDS,
   IP_VERIFIES,
+  MAX_ATTEMPTS,
   RESEND_AFTER_MS,
+  SEND_LOCK_MS,
+  UNDELIVERED,
   attemptsLeft,
   codeMatches,
   codeState,
@@ -23,7 +29,7 @@ import {
   phoneTestMode,
   sendWindow,
 } from '~/modules/auth/rules/phone-login.rules'
-import type { IPhoneTestMode } from '~/modules/auth/rules/phone-login.rules'
+import type { IPhoneTestMode, ISendWindow } from '~/modules/auth/rules/phone-login.rules'
 import type { IPhoneCodeSent } from '~/modules/auth/contracts/auth'
 
 /**
@@ -48,11 +54,6 @@ export const smsFailed = (): ServiceUnavailableException => new ServiceUnavailab
   message: 'Не удалось отправить SMS. Попробуйте ещё раз чуть позже.',
 })
 
-export interface IPhoneCodeOptions {
-  params?: Record<string, string>
-  target?: string
-}
-
 const wrongCode = (left: number): BadRequestException => new BadRequestException({
   statusCode: 400,
   code: 'invalid_code',
@@ -60,17 +61,25 @@ const wrongCode = (left: number): BadRequestException => new BadRequestException
   attempts_left: left,
 })
 
+export interface IPhoneCodeOptions {
+  params?: Record<string, string>
+  target?: string
+}
+
 @Injectable()
 export class PhoneCodeService {
   private readonly logger = new Logger('PhoneCodes')
   private readonly window: RateWindow
+  private readonly store: ICacheStore
   private readonly testMode: IPhoneTestMode | null = phoneTestMode()
 
   constructor(
     private readonly codes: VerificationRepository,
     @Inject(MESSENGER) private readonly messenger: IMessenger,
     cache: CacheService,
+    @Optional() @Inject(SMS_RECORDS) private readonly records: ISmsRecords | null = null,
   ) {
+    this.store = cache.store
     this.window = new RateWindow(cache.store, 'auth:phone-code')
     this.logger.log(`phone test mode: ${this.testMode ? `${this.testMode.numbers.size} numbers` : 'off'}`)
   }
@@ -89,34 +98,18 @@ export class PhoneCodeService {
     await this.limitIp(`send:${ip}`, IP_SENDS)
 
     const key = options.target ?? phone.slice(1)
-    const now = new Date()
-    const window = sendWindow(await this.codes.sendsFor(purpose, key, new Date(now.getTime() - HOUR_MS)), now)
+    const lock = `auth:phone-code:lock:${purpose}:${key}`
 
-    if (!window.allowed) {
-      throw tooMany('too_many_requests', `Слишком много запросов кода. Повторите через ${waitText(window.retryAfter)}.`, window.retryAfter)
+    if (!await this.store.claim(lock, SEND_LOCK_MS)) {
+      throw tooMany('too_many_requests', 'Код уже отправлен. Новый можно запросить через минуту.', RESEND_AFTER_MS / 1000)
     }
 
-    const test = this.isTestNumber(phone)
-    const code = test && this.testMode ? this.testMode.code : String(randomInt(0, 10 ** CODE_LENGTH)).padStart(CODE_LENGTH, '0')
-
-    if (test) {
-      this.logger.log(`phone test mode: ${purpose} code stored for ${maskPhone(phone.slice(1))}, no SMS sent`)
+    try {
+      return await this.issue(purpose, phone, key, kind, locale, userId, options.params ?? {})
     }
-    else {
-      try {
-        const params = { ...options.params, code }
-
-        await this.messenger.send({ channel: 'sms', to: phone, kind, subject: messageText(kind, locale, params).subject, text: smsText(kind, locale, params) })
-      }
-      catch (error) {
-        if (error instanceof DeliveryError) throw smsFailed()
-        throw error
-      }
+    finally {
+      await this.store.release(lock)
     }
-
-    await this.codes.issueFor(purpose, key, code, new Date(now.getTime() + CODE_TTL_MS), userId)
-
-    return { sent: true, resend_in: RESEND_AFTER_MS / 1000, length: CODE_LENGTH }
   }
 
   async check(purpose: PhoneCodePurpose, phone: string, code: string, ip: string, userId: string | null = null, target?: string): Promise<string> {
@@ -124,16 +117,17 @@ export class PhoneCodeService {
     await this.limitIp(`verify:${ip}`, IP_VERIFIES)
 
     const key = target ?? phone.slice(1)
+    const now = new Date()
     const stored = await this.codes.latestFor(purpose, key, userId)
-    const state = codeState(stored)
+    const state = codeState(stored, now)
 
     if (!stored || state === 'expired') throw expired()
     if (state === 'exhausted') throw exhausted()
     if (!isCodeShape(code)) throw wrongCode(attemptsLeft(stored.attempts))
 
-    const attempts = await this.codes.claimAttempt(stored.id)
+    const attempts = await this.codes.claimAttempt(stored.id, now)
 
-    if (attempts === null) throw codeState(await this.codes.latestFor(purpose, key, userId)) === 'exhausted' ? exhausted() : expired()
+    if (attempts === null) throw codeState(await this.codes.latestFor(purpose, key, userId), now) === 'exhausted' ? exhausted() : expired()
     if (!codeMatches(code, stored.codeHash)) throw wrongCode(attemptsLeft(attempts))
 
     return stored.id
@@ -143,12 +137,56 @@ export class PhoneCodeService {
     if (!await this.codes.consumeById(id)) throw expired()
   }
 
+  isTestNumber(phone: string): boolean {
+    return Boolean(this.testMode?.numbers.has(phone.replace(/\D/g, '')))
+  }
+
   channelFor(phone: string): 'sms' | 'test' {
     return this.isTestNumber(phone) ? 'test' : 'sms'
   }
 
-  private isTestNumber(phone: string): boolean {
-    return Boolean(this.testMode?.numbers.has(phone.replace(/\D/g, '')))
+  private async issue(purpose: PhoneCodePurpose, phone: string, key: string, kind: MessageKind, locale: string, userId: string | null, params: Record<string, string>): Promise<IPhoneCodeSent> {
+    const now = new Date()
+    const latest = await this.codes.latestFor(purpose, key, userId)
+    const window = sendWindow(await this.codes.sendsFor(purpose, key, new Date(now.getTime() - HOUR_MS)), now, {
+      lockedSince: latest && latest.attempts >= MAX_ATTEMPTS ? latest.createdAt : null,
+      lastUndelivered: await this.undelivered(kind, phone.slice(1), latest),
+    })
+
+    if (!window.allowed) throw refused(window)
+
+    const test = this.isTestNumber(phone)
+    const code = test && this.testMode ? this.testMode.code : String(randomInt(0, 10 ** CODE_LENGTH)).padStart(CODE_LENGTH, '0')
+
+    if (test) {
+      this.logger.log(`phone test mode: ${purpose} code stored for ${maskPhone(phone.slice(1))}, no SMS sent`)
+    }
+    else {
+      try {
+        const values = { ...params, code }
+
+        await this.messenger.send({ channel: 'sms', to: phone, kind, subject: messageText(kind, locale, values).subject, text: smsText(kind, locale, values) })
+      }
+      catch (error) {
+        if (error instanceof DeliveryError) throw smsFailed()
+        throw error
+      }
+    }
+
+    await this.codes.issueFor(purpose, key, code, new Date(now.getTime() + CODE_TTL_MS), userId)
+
+    return { sent: true, resend_in: RESEND_AFTER_MS / 1000, expires_in: CODE_TTL_MS / 1000, length: CODE_LENGTH }
+  }
+
+  private async undelivered(kind: MessageKind, key: string, latest: IPhoneCode | null): Promise<boolean> {
+    if (!this.records || !latest) return false
+
+    const status = await this.records.lastStatus(kind, key, new Date(latest.createdAt.getTime() - SEND_LOCK_MS))
+    const failed = status !== null && UNDELIVERED.includes(status)
+
+    if (failed) this.logger.warn(`sms ${kind} to ${maskPhone(key)} was ${status}; the next code may go at once`)
+
+    return failed
   }
 
   private async limitIp(slot: string, rule: { limit: number, windowMs: number }): Promise<void> {
@@ -156,4 +194,12 @@ export class PhoneCodeService {
 
     if (!hit.allowed) throw tooMany('too_many_requests', `Слишком много запросов. Повторите через ${waitText(hit.retryAfter)}.`, hit.retryAfter)
   }
+}
+
+function refused(window: ISendWindow): HttpException {
+  const wait = waitText(window.retryAfter)
+
+  if (window.reason === 'locked') return tooMany('too_many_requests', `Слишком много неверных попыток. Повторите через ${wait}.`, window.retryAfter)
+
+  return tooMany('too_many_requests', `Слишком много запросов кода. Повторите через ${wait}.`, window.retryAfter)
 }

@@ -1,6 +1,7 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common'
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common'
 import { UserRepository } from '~/modules/auth/repositories/user.repository'
 import { decidePhoneLogin, isNewProfile } from '~/modules/auth/rules/phone-login.rules'
+import { smsOnly } from '~/modules/auth/rules/sms-only.rules'
 import type { PhoneDecision } from '~/modules/auth/rules/phone-login.rules'
 import { PhoneCodeService } from './phone-code.service'
 import { TokenService } from './token.service'
@@ -28,7 +29,13 @@ export class PhoneLoginService {
     private readonly codes: PhoneCodeService,
     private readonly tokens: TokenService,
     private readonly verification: VerificationService,
-  ) {}
+  ) {
+    const logger = new Logger('SignIn')
+
+    if (!smsOnly()) logger.log('sign-in: phone code, email and password')
+    else if (this.available()) logger.log('sign-in: phone code only (AUTH_SMS_ONLY=1)')
+    else logger.warn('sign-in: AUTH_SMS_ONLY=1 but SMS is not configured, nobody can sign in')
+  }
 
   available(): boolean {
     return this.codes.phoneLoginOpen()
@@ -62,14 +69,18 @@ export class PhoneLoginService {
 
   private async settle(decision: Exclude<PhoneDecision, { kind: 'consent_required' }>, phone: string): Promise<{ user: User, created: boolean }> {
     switch (decision.kind) {
-      case 'not_client':
-        throw new ForbiddenException({ statusCode: 403, code: 'not_client', message: 'Сотрудники входят по почте и паролю' })
+      case 'ambiguous':
+        throw new ConflictException({ statusCode: 409, code: 'phone_ambiguous', message: 'Этот номер указан в нескольких аккаунтах. Попросите администратора TripMe исправить номер.' })
       case 'deactivated':
         throw new ForbiddenException({ statusCode: 403, code: ACCOUNT_DEACTIVATED, message: 'Этот аккаунт отключён' })
       case 'create':
         return { user: await this.users.createPhoneClient(phone, new Date()), created: true }
       case 'sign_in': {
-        if (decision.confirmPhone) await this.users.markPhoneVerified(decision.userId, true)
+        if (decision.staff && this.codes.isTestNumber(phone)) {
+          throw new ForbiddenException({ statusCode: 403, code: 'test_number', message: 'Тестовый номер не открывает аккаунт сотрудника' })
+        }
+
+        if (decision.confirmPhone) await this.users.confirmPhone(decision.userId, phone)
 
         const user = await this.users.findById(decision.userId)
 

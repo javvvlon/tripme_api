@@ -6,7 +6,8 @@ import { TokenService } from '~/modules/auth/services/token.service'
 import { SessionRepository } from '~/modules/auth/repositories/session.repository'
 import { bearerToken, clientIp } from '~/modules/auth/guards/auth.guard'
 import { parseEmail, parseLogin, parseLoginPhone, parsePhoneVerification, parseSignup, parseVerification } from '~/modules/auth/validation/payloads'
-import type { IPhoneCodeSent, IPhoneLoginTokens, ITokenPair } from '~/modules/auth/contracts/auth'
+import { assertEmailLogin, requestLocale, smsOnly } from '~/modules/auth/rules/sms-only.rules'
+import type { IAuthCapabilities, IPhoneCodeSent, IPhoneLoginTokens, ITokenPair } from '~/modules/auth/contracts/auth'
 import type { IRequestContext } from '~/modules/auth/services/auth.service'
 import type { Request } from 'express'
 
@@ -26,12 +27,16 @@ export class AuthController {
   @Post('login')
   @HttpCode(200)
   async login(@Body() body: Record<string, unknown>, @Req() request: Request): Promise<ITokenPair> {
+    assertEmailLogin(localeOf(body, request))
+
     return this.auth.login(parseLogin(body), context(request))
   }
 
   @Post('signup')
   @HttpCode(200)
   async signup(@Body() body: Record<string, unknown>, @Req() request: Request): Promise<ITokenPair> {
+    assertEmailLogin(localeOf(body, request))
+
     return this.auth.signup(parseSignup(body), context(request))
   }
 
@@ -63,14 +68,14 @@ export class AuthController {
   }
 
   @Get('capabilities')
-  capabilities(): { email: boolean, sms: boolean, phone_login: boolean } {
-    return { ...this.verification.capabilities(), phone_login: this.phoneLogin.available() }
+  capabilities(): IAuthCapabilities {
+    return { ...this.verification.capabilities(), phone_login: this.phoneLogin.available(), email_login: !smsOnly() }
   }
 
   @Post('phone/send-code')
   @HttpCode(200)
   async sendLoginCode(@Body() body: Record<string, unknown>, @Req() request: Request): Promise<IPhoneCodeSent> {
-    return this.phoneLogin.send(parseLoginPhone(body), localeOf(body ?? {}), clientIp(request))
+    return this.phoneLogin.send(parseLoginPhone(body), localeOf(body, request), clientIp(request))
   }
 
   @Post('phone/verify')
@@ -81,19 +86,25 @@ export class AuthController {
 
   @Post('send-verification-message')
   @HttpCode(204)
-  async sendVerification(@Body() body: Record<string, unknown>): Promise<void> {
-    await this.verification.send(parseEmail(body), localeOf(body))
+  async sendVerification(@Body() body: Record<string, unknown>, @Req() request: Request): Promise<void> {
+    assertEmailLogin(localeOf(body, request))
+
+    await this.verification.send(parseEmail(body), localeOf(body, request))
   }
 
   @Post('password/forgot')
   @HttpCode(204)
-  async forgot(@Body() body: Record<string, unknown>): Promise<void> {
-    await this.verification.sendReset(parseEmail(body), localeOf(body))
+  async forgot(@Body() body: Record<string, unknown>, @Req() request: Request): Promise<void> {
+    assertEmailLogin(localeOf(body, request))
+
+    await this.verification.sendReset(parseEmail(body), localeOf(body, request))
   }
 
   @Post('password/reset')
   @HttpCode(200)
   async reset(@Body() body: Record<string, unknown>, @Req() request: Request): Promise<ITokenPair> {
+    assertEmailLogin(localeOf(body, request))
+
     const email = parseEmail(body)
     const code = typeof body?.code === 'string' ? body.code : ''
     const password = typeof body?.password === 'string' ? body.password : ''
@@ -104,14 +115,15 @@ export class AuthController {
   @Post('verify')
   @HttpCode(200)
   async verify(@Body() body: Record<string, unknown>, @Req() request: Request): Promise<ITokenPair> {
+    assertEmailLogin(localeOf(body, request))
+
     const { email, code } = parseVerification(body)
 
     return this.verification.verify(email, code, context(request))
   }
 }
 
-const localeOf = (body: Record<string, unknown>): string =>
-  typeof body?.locale === 'string' ? body.locale.slice(0, 5) : 'ru'
+const localeOf = (body: unknown, request: Request) => requestLocale(body, request.headers['accept-language'])
 
 function context(request: Request): IRequestContext {
   return {

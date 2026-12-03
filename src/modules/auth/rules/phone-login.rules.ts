@@ -11,19 +11,50 @@ export const MAX_ATTEMPTS = 5
 export const RESEND_AFTER_MS = 60 * 1000
 export const SENDS_PER_HOUR = 5
 export const HOUR_MS = 60 * 60 * 1000
+export const LOCKOUT_MS = 15 * 60 * 1000
+export const SEND_LOCK_MS = 40 * 1000
 export const IP_SENDS = { limit: 30, windowMs: HOUR_MS }
 export const IP_VERIFIES = { limit: 100, windowMs: HOUR_MS }
+export const UNDELIVERED = ['undelivered', 'rejected', 'expired']
 
-const WRITTEN_PHONE = /^\+?[\d\s\-()]{9,20}$/
+const WRITTEN_PHONE = /^\+?[\d\s\-()]{9,22}$/
 const UZ_MOBILE = /^998\d{9}$/
 const CODE_SHAPE = new RegExp(`^\\d{${CODE_LENGTH}}$`)
 
+export type PhoneProblem = 'invalid_phone' | 'phone_not_uz'
+
+export type PhoneReading = { phone: string } | { problem: PhoneProblem }
+
+function national(digits: string): string | null {
+  if (digits.length === 9) return `998${digits}`
+  if (digits.length === 12 && digits.startsWith('998')) return digits
+  if (digits.length === 10 && digits.startsWith('8')) return `998${digits.slice(1)}`
+
+  return null
+}
+
+export function readPhone(raw: unknown): PhoneReading {
+  const written = typeof raw === 'string' ? raw.trim() : ''
+
+  if (!WRITTEN_PHONE.test(written)) return { problem: 'invalid_phone' }
+
+  const all = written.replace(/\D/g, '')
+  const abroad = written.startsWith('+') || all.startsWith('00')
+  const digits = all.startsWith('00') ? all.slice(2) : all
+  const key = abroad ? digits : national(digits) ?? digits
+
+  const shortest = abroad ? 8 : 11
+
+  if (UZ_MOBILE.test(key)) return { phone: `+${key}` }
+  if (key.startsWith('998') || digits.length < shortest || digits.length > 15) return { problem: 'invalid_phone' }
+
+  return { problem: 'phone_not_uz' }
+}
+
 export function e164(raw: unknown): string | null {
-  if (typeof raw !== 'string' || !WRITTEN_PHONE.test(raw.trim())) return null
+  const reading = readPhone(raw)
 
-  const key = phoneKey(raw)
-
-  return UZ_MOBILE.test(key) ? `+${key}` : null
+  return 'phone' in reading ? reading.phone : null
 }
 
 export const isCodeShape = (code: string): boolean => CODE_SHAPE.test(code)
@@ -37,22 +68,37 @@ export function codeMatches(code: string, storedHash: string): boolean {
   return given.length === stored.length && timingSafeEqual(given, stored)
 }
 
+export type SendRefusal = 'locked' | 'cooldown' | 'hourly'
+
 export interface ISendWindow {
   allowed: boolean
   retryAfter: number
+  reason?: SendRefusal
+}
+
+export interface ISendHistory {
+  lockedSince?: Date | null
+  lastUndelivered?: boolean
 }
 
 const seconds = (ms: number): number => Math.max(1, Math.ceil(ms / 1000))
 
-export function sendWindow(sentAt: Date[], now: Date = new Date()): ISendWindow {
-  const recent = sentAt.map(at => at.getTime()).filter(at => now.getTime() - at < HOUR_MS).sort((a, b) => a - b)
-  const waits: number[] = []
+export function sendWindow(sentAt: Date[], now: Date = new Date(), history: ISendHistory = {}): ISendWindow {
+  const at = now.getTime()
+  const recent = sentAt.map(sent => sent.getTime()).filter(sent => at - sent < HOUR_MS).sort((a, b) => a - b)
+  const waits: Array<[SendRefusal, number]> = []
   const latest = recent.at(-1)
+  const locked = history.lockedSince?.getTime()
 
-  if (latest !== undefined && now.getTime() - latest < RESEND_AFTER_MS) waits.push(latest + RESEND_AFTER_MS - now.getTime())
-  if (recent.length >= SENDS_PER_HOUR) waits.push(recent[recent.length - SENDS_PER_HOUR] + HOUR_MS - now.getTime())
+  if (locked !== undefined && at - locked < LOCKOUT_MS) waits.push(['locked', locked + LOCKOUT_MS - at])
+  if (latest !== undefined && !history.lastUndelivered && at - latest < RESEND_AFTER_MS) waits.push(['cooldown', latest + RESEND_AFTER_MS - at])
+  if (recent.length >= SENDS_PER_HOUR) waits.push(['hourly', recent[recent.length - SENDS_PER_HOUR] + HOUR_MS - at])
 
-  return waits.length ? { allowed: false, retryAfter: seconds(Math.max(...waits)) } : { allowed: true, retryAfter: 0 }
+  if (!waits.length) return { allowed: true, retryAfter: 0 }
+
+  const [reason, wait] = waits.reduce((longest, entry) => (entry[1] > longest[1] ? entry : longest))
+
+  return { allowed: false, retryAfter: seconds(wait), reason }
 }
 
 export interface IStoredCode {
@@ -78,40 +124,40 @@ export interface IPhoneMatch {
   phoneVerified: boolean
   archived: boolean
   createdAt: Date
+  lastSeenAt?: Date | null
 }
 
 export type PhoneDecision =
-  | { kind: 'sign_in', userId: string, confirmPhone: boolean }
+  | { kind: 'sign_in', userId: string, confirmPhone: boolean, staff: boolean }
   | { kind: 'create' }
   | { kind: 'consent_required' }
-  | { kind: 'not_client' }
+  | { kind: 'ambiguous' }
   | { kind: 'deactivated' }
 
-const oldestFirst = (a: IPhoneMatch, b: IPhoneMatch): number => a.createdAt.getTime() - b.createdAt.getTime()
+export const isStaffRole = (role: UserRole): boolean => role !== UserRole.Client
 
-function signIn(user: IPhoneMatch): PhoneDecision {
-  if (user.archived) return { kind: 'deactivated' }
+const seen = (user: IPhoneMatch): number => user.lastSeenAt?.getTime() ?? 0
 
-  return { kind: 'sign_in', userId: user.id, confirmPhone: !user.phoneVerified }
-}
+const recentFirst = (a: IPhoneMatch, b: IPhoneMatch): number => seen(b) - seen(a) || a.createdAt.getTime() - b.createdAt.getTime()
+
+const signIn = (user: IPhoneMatch, confirmPhone: boolean): PhoneDecision =>
+  ({ kind: 'sign_in', userId: user.id, confirmPhone, staff: isStaffRole(user.role) })
 
 export function decidePhoneLogin(matches: IPhoneMatch[], consent: boolean): PhoneDecision {
-  const sorted = [...matches].sort(oldestFirst)
-  const clients = sorted.filter(user => user.role === UserRole.Client)
-  const staff = sorted.filter(user => user.role !== UserRole.Client)
+  const verified = [...matches].sort(recentFirst).find(user => user.phoneVerified)
 
-  const verifiedClient = clients.find(user => user.phoneVerified)
+  if (verified) return verified.archived ? { kind: 'deactivated' } : signIn(verified, false)
+  if (!matches.length) return consent ? { kind: 'create' } : { kind: 'consent_required' }
 
-  if (verifiedClient) return signIn(verifiedClient)
-  if (staff.some(user => user.phoneVerified)) return { kind: 'not_client' }
+  const live = matches.filter(user => !user.archived).sort(recentFirst)
 
-  const unverifiedClient = clients.find(user => !user.archived) ?? clients[0]
+  if (!live.length) return { kind: 'deactivated' }
 
-  if (unverifiedClient) return signIn(unverifiedClient)
-  if (staff.length) return { kind: 'not_client' }
-  if (!consent) return { kind: 'consent_required' }
+  const staff = live.filter(user => isStaffRole(user.role))
 
-  return { kind: 'create' }
+  if (staff.length && live.length > 1) return { kind: 'ambiguous' }
+
+  return signIn(live[0], true)
 }
 
 export const isNewProfile = (created: boolean, firstName: string): boolean => created || !firstName.trim()

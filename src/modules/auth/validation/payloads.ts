@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common'
-import { e164 } from '~/modules/auth/rules/phone-login.rules'
+import { readPhone } from '~/modules/auth/rules/phone-login.rules'
 import type { ILoginData, ISignupData } from '~/modules/auth/contracts/auth'
 
 /**
@@ -63,12 +63,21 @@ export function parseVerification(body: Record<string, unknown>): { email: strin
   return { email: parseEmail(body), code: str(body, 'code') }
 }
 
+const PHONE_PROBLEMS = {
+  invalid_phone: 'Проверьте номер телефона',
+  phone_not_uz: 'Вход доступен только по номерам Узбекистана (+998)',
+}
+
+export function parseUzPhone(raw: unknown): string {
+  const reading = readPhone(raw)
+
+  if ('problem' in reading) throw new BadRequestException({ statusCode: 400, code: reading.problem, message: PHONE_PROBLEMS[reading.problem] })
+
+  return reading.phone
+}
+
 export function parseLoginPhone(body: Record<string, unknown> | null | undefined): string {
-  const phone = e164(body?.phone_number)
-
-  if (!phone) throw new BadRequestException({ statusCode: 400, code: 'invalid_phone', message: 'Проверьте номер телефона' })
-
-  return phone
+  return parseUzPhone(body?.phone_number)
 }
 
 export function parsePhoneVerification(body: Record<string, unknown> | null | undefined): { phone: string, code: string, consent: boolean } {

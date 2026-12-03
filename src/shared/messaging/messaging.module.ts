@@ -36,6 +36,6 @@ function createMessenger(records: ISmsRecords, cache: CacheService): RoutingMess
     { provide: SMS_RECORDS, inject: [getRepositoryToken(SmsMessageEntity)], useFactory: (rows: Repository<SmsMessageEntity>) => new SmsRecords(rows) },
     { provide: MESSENGER, inject: [SMS_RECORDS, CacheService], useFactory: createMessenger },
   ],
-  exports: [MESSENGER],
+  exports: [MESSENGER, SMS_RECORDS],
 })
 export class MessagingModule {}

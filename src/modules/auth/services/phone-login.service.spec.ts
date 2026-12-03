@@ -3,11 +3,12 @@ import { HttpException } from '@nestjs/common'
 import { MemoryStore } from '~/shared/cache/cache.store'
 import { UserRole } from '~/modules/auth/contracts/auth'
 import { User } from '~/modules/auth/models/User'
-import { hashCode, MAX_ATTEMPTS } from '~/modules/auth/rules/phone-login.rules'
+import { hashCode, LOCKOUT_MS, MAX_ATTEMPTS } from '~/modules/auth/rules/phone-login.rules'
 import type { IPhoneMatch } from '~/modules/auth/rules/phone-login.rules'
 import type { IPhoneCode, PhoneCodePurpose } from '~/modules/auth/repositories/verification.repository'
 import { DeliveryError } from '~/shared/messaging/messenger'
 import type { IMessage } from '~/shared/messaging/messenger'
+import type { ISmsRecords } from '~/shared/messaging/sms.records'
 import { PhoneLoginService } from './phone-login.service'
 import { PhoneCodeService } from './phone-code.service'
 
@@ -82,7 +83,7 @@ class Users {
     return this.model(person, phone)
   }
 
-  async markPhoneVerified(id: string): Promise<void> {
+  async confirmPhone(id: string): Promise<void> {
     this.confirmed.push(id)
   }
 
@@ -116,6 +117,8 @@ let sent: IMessage[]
 let linked: Array<[string, string]>
 let smsOpen: boolean
 let smsFails: boolean
+let smsDelay: number
+let deliveryStatus: string | null
 let service: PhoneLoginService
 
 const lastCode = (): string => /(\d{6})/.exec(sent.at(-1)?.text ?? '')?.[1] ?? ''
@@ -142,11 +145,13 @@ function build(): void {
     {
       available: () => smsOpen,
       send: async (message: IMessage) => {
+        if (smsDelay) await new Promise(resolve => setTimeout(resolve, smsDelay))
         if (smsFails) throw new DeliveryError('HTTP 500', 'sms')
         sent.push(message)
       },
     },
     { store: new MemoryStore() } as never,
+    { lastStatus: async () => deliveryStatus } as unknown as ISmsRecords,
   )
 
   service = new PhoneLoginService(
@@ -164,6 +169,8 @@ beforeEach(() => {
   linked = []
   smsOpen = true
   smsFails = false
+  smsDelay = 0
+  deliveryStatus = null
   build()
 })
 
@@ -174,7 +181,7 @@ afterEach(() => {
 
 describe('sending a sign-in code', () => {
   it('texts a six-digit code that names only TripMe', async () => {
-    expect(await service.send(PHONE, 'ru', '10.0.0.1')).toEqual({ sent: true, resend_in: 60, length: 6 })
+    expect(await service.send(PHONE, 'ru', '10.0.0.1')).toEqual({ sent: true, resend_in: 60, expires_in: 300, length: 6 })
     expect(sent).toHaveLength(1)
     expect(sent[0]).toMatchObject({ channel: 'sms', to: PHONE })
     expect(sent[0].text).toMatch(/^Код для входа в приложение TripMe: \d{6}\. Никому его не сообщайте\.$/)
@@ -284,16 +291,44 @@ describe('verifying a sign-in code', () => {
     expect(users.confirmed).toEqual([])
   })
 
-  it('refuses staff with not_client, and only after a correct code', async () => {
+  it('signs staff in by a confirmed phone, and says nothing about the account before a correct code', async () => {
     users.people.push({ id: 's', role: UserRole.Manager, phoneVerified: true, archived: false, createdAt: new Date(), firstName: 'Nodira' })
     await service.send(PHONE, 'ru', '10.0.0.1')
 
-    expect((await failure(verify(lastCode() === '000000' ? '000001' : '000000'))).body.code).toBe('invalid_code')
+    expect((await failure(verify(lastCode() === '000000' ? '000001' : '000000'))).body).toMatchObject({ code: 'invalid_code', attempts_left: 4 })
+    expect(await verify(lastCode())).toEqual({ access_token: 'access', refresh_token: 'refresh', is_new: false })
+    expect(users.confirmed).toEqual([])
+  })
 
-    const { status, body } = await failure(verify(lastCode()))
+  it('confirms the number an administrator typed for staff on the first sign-in', async () => {
+    users.people.push({ id: 's', role: UserRole.Agent, phoneVerified: false, archived: false, createdAt: new Date(), firstName: 'Bekzod' })
+    await service.send(PHONE, 'ru', '10.0.0.1')
 
-    expect(status).toBe(403)
-    expect(body.code).toBe('not_client')
+    expect((await verify(lastCode())).is_new).toBe(false)
+    expect(users.confirmed).toEqual(['s'])
+  })
+
+  it('opens no account when two staff accounts share an unconfirmed number, and spends the code', async () => {
+    users.people.push(
+      { id: 'a', role: UserRole.Manager, phoneVerified: false, archived: false, createdAt: new Date(), firstName: 'A' },
+      { id: 'b', role: UserRole.Manager, phoneVerified: false, archived: false, createdAt: new Date(), firstName: 'B' },
+    )
+    await service.send(PHONE, 'ru', '10.0.0.1')
+
+    const code = lastCode()
+    const { status, body } = await failure(verify(code))
+
+    expect(status).toBe(409)
+    expect(body.code).toBe('phone_ambiguous')
+    expect(users.confirmed).toEqual([])
+    expect((await failure(verify(code))).status).toBe(410)
+  })
+
+  it('keeps a deactivated colleague out after a correct code', async () => {
+    users.people.push({ id: 's', role: UserRole.Agent, phoneVerified: true, archived: true, createdAt: new Date(), firstName: 'Old' })
+    await service.send(PHONE, 'ru', '10.0.0.1')
+
+    expect((await failure(verify(lastCode()))).body.code).toBe('account_deactivated')
   })
 
   it('counts wrong codes down, then locks the code', async () => {
@@ -339,6 +374,29 @@ describe('verifying a sign-in code', () => {
     expect(body.code).toBe('code_expired')
   })
 
+  it('takes a code once, even when two requests bring it at the same moment', async () => {
+    users.people.push({ id: 'a', role: UserRole.Client, phoneVerified: true, archived: false, createdAt: new Date(), firstName: 'Aziz' })
+    await service.send(PHONE, 'ru', '10.0.0.1')
+
+    const code = lastCode()
+    const results = await Promise.allSettled([verify(code), verify(code)])
+
+    expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(1)
+    expect((await failure(verify(code))).status).toBe(410)
+  })
+
+  it('answers a wrong code the same way for a known and an unknown number', async () => {
+    await service.send(PHONE, 'ru', '10.0.0.1')
+
+    const unknown = await failure(verify(lastCode() === '000000' ? '000001' : '000000'))
+
+    codes.rows = []
+    users.people.push({ id: 'a', role: UserRole.Client, phoneVerified: true, archived: false, createdAt: new Date(), firstName: 'Aziz' })
+    await service.send(PHONE, 'ru', '10.0.0.2')
+
+    expect(await failure(verify(lastCode() === '000000' ? '000001' : '000000'))).toEqual(unknown)
+  })
+
   it('accepts only the newest code', async () => {
     await service.send(PHONE, 'ru', '10.0.0.1')
     const first = lastCode()
@@ -348,6 +406,67 @@ describe('verifying a sign-in code', () => {
 
     if (first !== lastCode()) expect((await failure(verify(first, true))).status).toBe(400)
     expect((await verify(lastCode(), true)).is_new).toBe(true)
+  })
+})
+
+describe('limits around the code', () => {
+  const wrong = (): string => lastCode() === '000000' ? '000001' : '000000'
+
+  it('locks the number for fifteen minutes after five wrong codes, then lets a new code go', async () => {
+    await service.send(PHONE, 'ru', '10.0.0.1')
+
+    for (let index = 0; index < MAX_ATTEMPTS; index++) await failure(verify(wrong()))
+
+    codes.rows[0].createdAt = new Date(Date.now() - 2 * 60_000)
+
+    const locked = await failure(service.send(PHONE, 'ru', '10.0.0.1'))
+
+    expect(locked.status).toBe(429)
+    expect(locked.body.code).toBe('too_many_requests')
+    expect(Number(locked.body.retry_after)).toBeGreaterThan(12 * 60)
+    expect(String(locked.body.message)).toMatch(/неверных попыток/)
+    expect(sent).toHaveLength(1)
+
+    codes.rows[0].createdAt = new Date(Date.now() - LOCKOUT_MS - 1000)
+
+    expect((await service.send(PHONE, 'ru', '10.0.0.1')).sent).toBe(true)
+  })
+
+  it('sends one SMS when two devices ask for a code at the same moment, and that code works', async () => {
+    smsDelay = 20
+
+    const results = await Promise.allSettled([service.send(PHONE, 'ru', '10.0.0.1'), service.send(PHONE, 'ru', '10.0.0.2')])
+    const refused = results.find(result => result.status === 'rejected') as PromiseRejectedResult
+
+    expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(1)
+    expect((refused.reason as HttpException).getStatus()).toBe(429)
+    expect(sent).toHaveLength(1)
+    expect(codes.rows).toHaveLength(1)
+    expect((await verify(lastCode(), true)).is_new).toBe(true)
+  })
+
+  it('lets a new code go at once when the operator reported the last SMS undelivered', async () => {
+    await service.send(PHONE, 'ru', '10.0.0.1')
+
+    expect((await failure(service.send(PHONE, 'ru', '10.0.0.1'))).status).toBe(429)
+
+    deliveryStatus = 'undelivered'
+
+    expect((await service.send(PHONE, 'ru', '10.0.0.1')).sent).toBe(true)
+    expect(sent).toHaveLength(2)
+
+    deliveryStatus = 'delivered'
+
+    expect((await failure(service.send(PHONE, 'ru', '10.0.0.1'))).status).toBe(429)
+  })
+
+  it('texts the code in the language of the request', async () => {
+    await service.send(PHONE, 'uz', '10.0.0.1')
+    expect(sent.at(-1)?.text).toMatch(/^TripMe ilovasiga kirish kodi: \d{6}\. Uni hech kimga bermang\.$/)
+
+    codes.rows = []
+    await service.send(PHONE, 'en', '10.0.0.1')
+    expect(sent.at(-1)?.text).toMatch(/^Your code to sign in to the TripMe app: \d{6}\. Do not share it with anyone\.$/)
   })
 })
 
@@ -365,7 +484,7 @@ describe('allowlisted test numbers', () => {
     smsOpen = false
     testMode('998 90 000 12 34, +998900005678', '271828')
 
-    expect(await service.send(TEST_PHONE, 'ru', '10.0.0.1')).toEqual({ sent: true, resend_in: 60, length: 6 })
+    expect(await service.send(TEST_PHONE, 'ru', '10.0.0.1')).toEqual({ sent: true, resend_in: 60, expires_in: 300, length: 6 })
     expect(sent).toEqual([])
     expect(codes.rows[0]).toMatchObject({ purpose: 'login', target: '998900005678', codeHash: hashCode('271828') })
     expect((await service.verify({ phone: TEST_PHONE, code: '271828', consent: true }, {}, '10.0.0.1')).is_new).toBe(true)
@@ -384,6 +503,18 @@ describe('allowlisted test numbers', () => {
 
     codes.rows[0].expiresAt = new Date(Date.now() - 1000)
     expect((await failure(service.verify({ phone: TEST_PHONE, code: '271828', consent: true }, {}, '10.0.0.1'))).status).toBe(410)
+  })
+
+  it('never opens a staff account with a test number', async () => {
+    testMode('+998900005678', '271828')
+    users.people.push({ id: 's', role: UserRole.Admin, phoneVerified: true, archived: false, createdAt: new Date(), firstName: 'Admin' })
+
+    await service.send(TEST_PHONE, 'ru', '10.0.0.1')
+
+    const { status, body } = await failure(service.verify({ phone: TEST_PHONE, code: '271828', consent: true }, {}, '10.0.0.1'))
+
+    expect(status).toBe(403)
+    expect(body.code).toBe('test_number')
   })
 
   it('treats every other number exactly as before', async () => {

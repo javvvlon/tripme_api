@@ -1,10 +1,11 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common'
+import { Body, Controller, Delete, Get, Headers, HttpCode, Param, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common'
 import { AuthGuard } from '~/modules/auth/guards/auth.guard'
 import { RolesGuard } from '~/modules/auth/guards/roles.guard'
 import { CurrentUser, Roles } from '~/modules/auth/decorators'
 import { UserRole } from '~/modules/auth/contracts/auth'
 import type { IAccessTokenClaims } from '~/modules/auth/contracts/auth'
 import { viewerOf } from '~/modules/leads/lead.access'
+import { requestLocale } from '~/modules/auth/rules/sms-only.rules'
 import { TeamService } from './team.service'
 import type { IMemberInput } from './team.service'
 
@@ -30,8 +31,14 @@ export class TeamController {
 
   @Post(':id/password')
   @HttpCode(200)
-  resetPassword(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() claims: IAccessTokenClaims) {
-    return this.team.resetPassword(viewerOf(claims), id)
+  resetPassword(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() claims: IAccessTokenClaims, @Headers('accept-language') language?: string) {
+    return this.team.resetPassword(viewerOf(claims), id, requestLocale(null, language))
+  }
+
+  @Post(':id/phone')
+  @HttpCode(200)
+  setPhone(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() claims: IAccessTokenClaims, @Body() body: { phone?: unknown }) {
+    return this.team.setPhone(viewerOf(claims), id, body?.phone)
   }
 
   @Post(':id/archive')

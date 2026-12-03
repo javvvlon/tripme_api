@@ -50,7 +50,15 @@ export interface IPhoneLoginTokens extends ITokenPair {
 export interface IPhoneCodeSent {
   sent: true
   resend_in: number
+  expires_in: number
   length: number
+}
+
+export interface IAuthCapabilities {
+  email: boolean
+  sms: boolean
+  phone_login: boolean
+  email_login: boolean
 }
 
 export interface IAccessTokenClaims {

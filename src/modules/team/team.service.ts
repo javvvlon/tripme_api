@@ -6,13 +6,17 @@ import { UserRole } from '~/modules/auth/contracts/auth'
 import { UserRepository, normaliseEmail } from '~/modules/auth/repositories/user.repository'
 import { SessionRepository } from '~/modules/auth/repositories/session.repository'
 import { PasswordService } from '~/modules/auth/services/password.service'
+import { emailLoginDisabled, smsOnly } from '~/modules/auth/rules/sms-only.rules'
+import type { AuthLocale } from '~/modules/auth/rules/sms-only.rules'
+import { parseUzPhone } from '~/modules/auth/validation/payloads'
+import { phoneKey } from '~/shared/helpers/phone'
 import { LeadsService } from '~/modules/leads/leads.service'
 import { QUEUE_STATUSES } from '~/modules/leads/lead.access'
 import type { IViewer } from '~/modules/leads/lead.access'
 import { MessagesService } from '~/modules/messages/messages.service'
 import { randomBytes } from 'node:crypto'
 import { assertArchived } from '~/shared/helpers/archive'
-import { DELETED_STAFF, TEAM_ROLES, canManage, isEmail, temporaryPassword } from './team.rules'
+import { DELETED_STAFF, TEAM_ROLES, canManage, isEmail, phoneTakenByOther, temporaryPassword } from './team.rules'
 
 export interface ITeamMember {
   uuid: string
@@ -20,6 +24,7 @@ export interface ITeamMember {
   first_name: string
   last_name: string
   phone: string
+  phone_verified: boolean
   role: UserRole
   archived_at: string | null
   last_seen_at: string | null
@@ -68,32 +73,55 @@ export class TeamService {
     return this.present(rows)
   }
 
-  async create(actor: IViewer, input: IMemberInput): Promise<{ member: ITeamMember, password: string }> {
+  async create(actor: IViewer, input: IMemberInput): Promise<{ member: ITeamMember, password: string | null }> {
     const email = normaliseEmail(text(input.email, 200))
     const role = input.role as UserRole
     const firstName = text(input.first_name, 120)
+    const phoneOnly = smsOnly()
 
-    if (!isEmail(email)) throw new BadRequestException('Enter a valid email')
+    if (email ? !isEmail(email) : !phoneOnly) throw new BadRequestException('Enter a valid email')
     if (!firstName) throw new BadRequestException('A first name is required')
-    if (!canManage(actor.role, role)) throw new ForbiddenException('You cannot create this role')
-    if (await this.accounts.emailExists(email)) throw new ConflictException('That email is already registered')
 
-    const password = temporaryPassword()
+    const phone = parseUzPhone(input.phone)
+
+    if (!canManage(actor.role, role)) throw new ForbiddenException('You cannot create this role')
+    if (email && await this.accounts.emailExists(email)) throw new ConflictException('That email is already registered')
+
+    await this.assertPhoneFree(phone, null)
+
+    const password = phoneOnly ? null : temporaryPassword()
     const user = await this.accounts.create({
-      email,
-      passwordHash: await this.passwords.hash(password),
+      email: email || null,
+      passwordHash: password ? await this.passwords.hash(password) : null,
       firstName,
       lastName: text(input.last_name, 120),
-      phoneNumber: text(input.phone, 40),
+      phoneNumber: phone,
       role,
     })
 
-    await this.accounts.markVerified(user.get('id'))
+    if (email) await this.accounts.markVerified(user.get('id'))
 
     return { member: await this.one(user.get('id')), password }
   }
 
-  async resetPassword(actor: IViewer, id: string): Promise<{ password: string }> {
+  async setPhone(actor: IViewer, id: string, raw: unknown): Promise<ITeamMember> {
+    const target = await this.managed(actor, id)
+    const phone = parseUzPhone(raw)
+    const previous = target.phoneNumber.trim()
+
+    if (phoneKey(previous) === phone.slice(1)) return this.one(id)
+
+    await this.assertPhoneFree(phone, id)
+    await this.accounts.setStaffPhone(id, phone)
+
+    if (previous) await this.sessions.revokeAllForUser(id)
+
+    return this.one(id)
+  }
+
+  async resetPassword(actor: IViewer, id: string, locale: AuthLocale = 'ru'): Promise<{ password: string }> {
+    if (smsOnly()) throw emailLoginDisabled(locale)
+
     const target = await this.managed(actor, id)
 
     if (target.archivedAt) throw new ConflictException('Restore the account first')
@@ -162,6 +190,12 @@ export class TeamService {
     }
   }
 
+  private async assertPhoneFree(phone: string, selfId: string | null): Promise<void> {
+    if (phoneTakenByOther(await this.accounts.findByPhoneKey(phone.slice(1)), selfId)) {
+      throw new ConflictException({ statusCode: 409, code: 'phone_taken', message: 'Этот номер уже указан в другом аккаунте' })
+    }
+  }
+
   private async managed(actor: IViewer, id: string): Promise<UserEntity> {
     const target = await this.users.findOne({ where: { id, role: In(TEAM_ROLES), deletedAt: IsNull() } })
 
@@ -208,6 +242,7 @@ export class TeamService {
       first_name: row.firstName,
       last_name: row.lastName,
       phone: row.phoneNumber,
+      phone_verified: Boolean(row.phoneVerifiedAt),
       role: row.role,
       archived_at: row.archivedAt ? row.archivedAt.toISOString() : null,
       last_seen_at: lastSeen.get(row.id) ?? null,

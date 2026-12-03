@@ -11,6 +11,7 @@ import { PhoneCodeService } from './phone-code.service'
 import { CacheService } from '~/shared/cache/cache.service'
 import { REFRESH_GRACE_HOPS, REFRESH_GRACE_MS, graceKey, openPair, sealPair } from '~/modules/auth/rules/refresh-grace.rules'
 import { LoginLockout } from '~/modules/auth/rules/login-lockout'
+import { smsOnly } from '~/modules/auth/rules/sms-only.rules'
 import { UserRole } from '~/modules/auth/contracts/auth'
 import type { ILoginData, IPhoneCodeSent, ISignupData, ITokenPair } from '~/modules/auth/contracts/auth'
 import type { User } from '~/modules/auth/models/User'
@@ -164,6 +165,10 @@ export class AuthService {
     const email = await this.firstEmail(userId, before, changes.email)
     const phoneChanged = phoneNumber !== undefined && phoneKey(phoneNumber) !== phoneKey(before.get('phoneNumber'))
 
+    if (phoneChanged && smsOnly()) {
+      throw new ConflictException({ statusCode: 409, code: 'phone_needs_code', message: 'Новый номер подтверждается кодом из SMS' })
+    }
+
     await this.users.updateProfile(userId, {
       ...(firstName !== undefined ? { firstName } : {}),
       ...(lastName !== undefined ? { lastName } : {}),
@@ -221,7 +226,7 @@ export class AuthService {
     if (proof.code) {
       await this.phoneCodes.consume(await this.phoneCodes.check('delete_account', confirmedPhone(user), proof.code, ip, userId))
     }
-    else if (!stored) {
+    else if (!stored || smsOnly()) {
       throw new BadRequestException({ statusCode: 400, code: 'code_required', message: 'Подтвердите удаление кодом из SMS' })
     }
     else if (!await this.passwords.verify(proof.password, stored)) {

@@ -175,6 +175,7 @@ beforeEach(() => {
 afterEach(() => {
   delete process.env.PHONE_TEST_NUMBERS
   delete process.env.PHONE_TEST_CODE
+  delete process.env.AUTH_SMS_ONLY
 })
 
 function build(): void {
@@ -259,7 +260,7 @@ describe('setting a password', () => {
 
 describe('deleting an account by SMS code', () => {
   it('texts a deletion code to the confirmed phone', async () => {
-    expect(await auth.sendDeletionCode('phone', 'ru', '10.0.0.1')).toEqual({ sent: true, resend_in: 60, length: 6 })
+    expect(await auth.sendDeletionCode('phone', 'ru', '10.0.0.1')).toEqual({ sent: true, resend_in: 60, expires_in: 300, length: 6 })
     expect(sent[0]).toMatchObject({ channel: 'sms', to: '+998900001234' })
     expect(sent[0].text).toMatch(/^Код для удаления аккаунта в приложении TripMe: \d{6}$/)
     expect(codes.rows[0]).toMatchObject({ purpose: 'delete_account', target: '998900001234', userId: 'phone' })
@@ -353,12 +354,45 @@ describe('deleting with an allowlisted test number', () => {
     process.env.PHONE_TEST_CODE = '271828'
     build()
 
-    expect(await auth.sendDeletionCode('phone', 'ru', '10.0.0.1')).toEqual({ sent: true, resend_in: 60, length: 6 })
+    expect(await auth.sendDeletionCode('phone', 'ru', '10.0.0.1')).toEqual({ sent: true, resend_in: 60, expires_in: 300, length: 6 })
     expect(sent).toEqual([])
 
     await auth.deleteAccount('phone', { password: '', code: '271828' }, '10.0.0.1')
 
     expect(users.row('phone').deletedAt).not.toBeNull()
     expect(await status(auth.sendDeletionCode('mail', 'ru', '10.0.0.1'))).toBe(503)
+  })
+})
+
+describe('with email sign-in switched off', () => {
+  beforeEach(() => {
+    process.env.AUTH_SMS_ONLY = '1'
+  })
+
+  it('takes only an SMS code as proof for deleting, never the password', async () => {
+    const { status: code, body } = await failure(auth.deleteAccount('mail', { password: 'secret-123', code: '' }, '10.0.0.1'))
+
+    expect(code).toBe(400)
+    expect(body.code).toBe('code_required')
+    expect(users.row('mail').deletedAt).toBeNull()
+
+    await auth.sendDeletionCode('mail', 'ru', '10.0.0.1')
+    await auth.deleteAccount('mail', { password: '', code: lastCode() }, '10.0.0.1')
+    expect(users.row('mail').deletedAt).not.toBeNull()
+  })
+
+  it('refuses a new number through the profile form, since it would skip the code', async () => {
+    const { status: code, body } = await failure(auth.updateProfile('mail', { phone_number: '+998 90 999-88-77' }))
+
+    expect(code).toBe(409)
+    expect(body.code).toBe('phone_needs_code')
+    expect(users.row('mail').phoneNumber).toBe('+998901112233')
+  })
+
+  it('still saves names with the same number written differently', async () => {
+    const user = await auth.updateProfile('mail', { first_name: 'Aziza', phone_number: '+998 90 111-22-33' })
+
+    expect(user.get('firstName')).toBe('Aziza')
+    expect(users.writes.at(-1)).not.toHaveProperty('phoneVerifiedAt')
   })
 })

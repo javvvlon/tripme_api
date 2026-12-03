@@ -8,6 +8,8 @@ export interface ICacheStore {
   readonly kind: 'redis' | 'memory'
   get(key: string): Promise<string | null>
   set(key: string, value: string, ttlMs: number): Promise<void>
+  claim(key: string, ttlMs: number): Promise<boolean>
+  release(key: string): Promise<void>
   close(): Promise<void>
 }
 
@@ -42,6 +44,21 @@ export class MemoryStore implements ICacheStore {
 
       this.entries.delete(oldest)
     }
+  }
+
+  async claim(key: string, ttlMs: number): Promise<boolean> {
+    const entry = this.entries.get(key)
+
+    if (entry && entry.until > Date.now()) return false
+
+    this.entries.delete(key)
+    this.entries.set(key, { value: '1', until: Date.now() + ttlMs })
+
+    return true
+  }
+
+  async release(key: string): Promise<void> {
+    this.entries.delete(key)
   }
 
   async close(): Promise<void> {
@@ -88,6 +105,22 @@ export class RedisStore implements ICacheStore {
   async set(key: string, value: string, ttlMs: number): Promise<void> {
     try {
       await this.client.set(key, value, 'PX', Math.max(1, Math.round(ttlMs)))
+    }
+    catch {}
+  }
+
+  async claim(key: string, ttlMs: number): Promise<boolean> {
+    try {
+      return await this.client.set(key, '1', 'PX', Math.max(1, Math.round(ttlMs)), 'NX') === 'OK'
+    }
+    catch {
+      return true
+    }
+  }
+
+  async release(key: string): Promise<void> {
+    try {
+      await this.client.del(key)
     }
     catch {}
   }
