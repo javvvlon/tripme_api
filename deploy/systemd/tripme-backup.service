@@ -1,7 +1,7 @@
-# Nightly TripMe backup (database dump, storage mirror, off-server push).
+# Weekly TripMe backup (database dump, storage mirror, off-server push).
 # Installed by bootstrap.sh; logs: journalctl -u tripme-backup
 [Unit]
-Description=TripMe nightly backup
+Description=TripMe weekly backup
 Wants=network-online.target docker.service
 After=network-online.target docker.service
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # First-time setup of the backup server (a second Eskiz VPS in Uzbekistan)
-# that receives the app server's nightly backups over rsync. Idempotent.
+# that receives the app server's weekly backups over rsync. Idempotent.
 #
 # Run as root from an uploaded copy of deploy/:
 #   rsync -a deploy/ root@<backup-ip>:/root/tripme-deploy/

@@ -15,7 +15,7 @@
 # only, no root, no passwords) -> ufw 22/80/443 -> fail2ban ->
 # unattended-upgrades (reboot 04:30 if needed) -> Docker Engine + compose
 # plugin from download.docker.com -> 2 GB swapfile, swappiness 10 ->
-# journald cap -> /opt/tripme layout -> nightly backup timer.
+# journald cap -> /opt/tripme layout -> weekly backup timer.
 set -euo pipefail
 
 DEPLOY_USER="${DEPLOY_USER:-deploy}"

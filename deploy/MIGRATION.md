@@ -307,5 +307,5 @@ Callback URLs keep the host `api.tripme.uz`, so none of them change. What change
 2. Delete the Supabase Storage S3 keys and the project's bucket, then the Supabase project.
 3. Delete the Railway service or project.
 4. In Vercel DNS, remove the `_railway-verify.api` TXT record. Keep `api-new` for maintenance checks, or remove it and drop it from `API_HOSTS`.
-5. Delete `backups/supabase-*.dump` from the VPS (`shred -u`). The nightly backups cover the data from now on.
+5. Delete `backups/supabase-*.dump` from the VPS (`shred -u`). The weekly backups cover the data from now on.
 6. Update the internal docs and memory: prod API is on the VPS, the DB is local Postgres, files are in Garage.

@@ -51,7 +51,7 @@ The cutover runbook is [MIGRATION.md](MIGRATION.md); restores are in
 | `garage/garage.toml` | Single-node Garage. Its secrets come from `.env`. |
 | `.env.server.example` | Every variable the server needs, grouped and documented. |
 | `bootstrap.sh` | Idempotent first-time setup of Ubuntu 24.04. |
-| `backup.sh`, `backup.env.example`, `systemd/` | The nightly backup and the timer that runs it. Only `db/`, `storage/`, `storage-trash/` and `LAST_SUCCESS` leave the server, so other files in `backups/` (such as a migration dump) stay local. |
+| `backup.sh`, `backup.env.example`, `systemd/` | The weekly backup (Sundays 03:30) and the timer that runs it. Only `db/`, `storage/`, `storage-trash/` and `LAST_SUCCESS` leave the server, so other files in `backups/` (such as a migration dump) stay local. |
 | `backup-host.sh` | Idempotent setup of the second VPS that receives the backups: admin user, `tripme-backup` user with an rrsync-only key, SSH hardening, ufw, fail2ban. |
 | `scripts/deploy.sh` | Releases one image: pull, migrate in a one-off container, recreate api, health check, and automatic rollback. |
 | `scripts/storage-init.sh` | Garage layout, access key, bucket and public reads. Idempotent. |
@@ -208,7 +208,7 @@ systemctl list-timers tripme-backup.timer
 
 - Container logs are capped at 3 × 10 MB per service, and journald at 200 MB.
 - `docker system df` shows usage; `docker image prune -a` frees old images.
-- Backups keep 7 daily and 4 weekly dumps plus one storage mirror, so storage is held twice on the disk. When the bucket passes ~10 GB, mirror straight to the off-server target instead of keeping it locally.
+- Backups run weekly and keep the last 4 dumps (in `db/daily`; the same Sunday copies also land in `db/weekly`) plus one storage mirror, so storage is held twice on the disk. When the bucket passes ~10 GB, mirror straight to the off-server target instead of keeping it locally.
 
 **Scaling up to VPS 3:**
 
@@ -294,7 +294,7 @@ The rehearsal uses project name `tripme-vps-test` and throwaway secrets, and pub
   - sequences were kept.
 - `rewrite-storage-urls.sql` rewrote text, jsonb and nested-jsonb values, with dry run and apply, leaving 0 behind.
 - `storage-copy.sh` kept Content-Type and Cache-Control, and a second run copied only the delta.
-- Restoring a nightly dump also works.
+- Restoring a weekly dump also works.
 
 **Server setup:**
 

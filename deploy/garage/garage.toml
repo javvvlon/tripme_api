@@ -10,7 +10,7 @@ data_dir = "/var/lib/garage/data"
 db_engine = "sqlite"
 metadata_auto_snapshot_interval = "24h"
 
-# One node, one copy. Durability comes from the nightly off-server mirror.
+# One node, one copy. Durability comes from the weekly off-server mirror.
 replication_factor = 1
 consistency_mode = "consistent"
 

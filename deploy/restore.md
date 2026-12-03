@@ -1,11 +1,11 @@
 # Restoring from backups
 
-`backup.sh` runs nightly at 03:30 Tashkent time and keeps this in
+`backup.sh` runs every Sunday at 03:30 Tashkent time and keeps this in
 `/opt/tripme/backups/`:
 
 ```
 backups/
-  db/daily/db-YYYYmmdd-HHMM.dump[.age]    7 newest (pg_dump custom format, compressed)
+  db/daily/db-YYYYmmdd-HHMM.dump[.age]    4 newest (pg_dump custom format, compressed)
   db/weekly/db-…dump[.age]                4 newest (copy of Sunday's dump)
   storage/<bucket>/<key>                  mirror of each bucket as of the last run
                                           (tripme-content: images, tripme-documents: order documents)

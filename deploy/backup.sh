@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Nightly backup, run as root by tripme-backup.timer (03:30 Asia/Tashkent):
+# Weekly backup, run as root by tripme-backup.timer (Sundays 03:30 Asia/Tashkent):
 #   1. pg_dump (custom format, compressed), verified with pg_restore --list,
-#      optionally encrypted with age; kept 7 daily + 4 weekly (Sunday);
+#      optionally encrypted with age; kept per BACKUP_KEEP_DAILY / BACKUP_KEEP_WEEKLY;
 #   2. mirror of both storage buckets into backups/storage/<bucket>; files
 #      deleted or overwritten since the last run move to
 #      backups/storage-trash/<stamp>/<bucket>

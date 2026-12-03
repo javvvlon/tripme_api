@@ -1,11 +1,11 @@
-# 03:30 server time (Asia/Tashkent), before the 04:30 unattended-upgrades
-# reboot window. Persistent: a run missed while the server was off happens
-# at the next boot.
+# Sundays at 03:30 server time (Asia/Tashkent), before the 04:30
+# unattended-upgrades reboot window. Persistent: a run missed while the
+# server was off happens at the next boot.
 [Unit]
-Description=Run the TripMe backup every night
+Description=Run the TripMe backup every week
 
 [Timer]
-OnCalendar=*-*-* 03:30:00
+OnCalendar=Sun *-*-* 03:30:00
 RandomizedDelaySec=10m
 Persistent=true
 
