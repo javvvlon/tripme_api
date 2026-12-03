@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { daysUntil, DEFAULT_HOT_DAYS, earliestDeparture, hotDays, isHotDeparture, tashkentToday } from './hot'
+import { daysUntil, DEFAULT_HOT_DAYS, earliestDeparture, hotDays, isHotDeparture, isSupplierPromo, tashkentToday } from './hot'
 
 /**
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
@@ -39,5 +39,26 @@ describe('«горящий» tours', () => {
 
   it('uses the Tashkent date, not UTC', () => {
     expect(tashkentToday(new Date('2026-10-20T20:30:00Z'))).toBe('2026-10-21')
+  })
+})
+
+describe('operator promotions', () => {
+  it('trusts the operator\'s own promo marks in the programme or fare', () => {
+    expect(isSupplierPromo({ programme: 'Стамбул из Ташкента (GDS) .SPO45', price: 900 })).toBe(true)
+    expect(isSupplierPromo({ programme: 'Измир из Ташкента (GDS) SPO', price: 900 })).toBe(true)
+    expect(isSupplierPromo({ programme: 'Отдых в Стамбуле из Ташкента(GDS) Promo', price: 900 })).toBe(true)
+    expect(isSupplierPromo({ fare: 'BASE_635_promo+ GDS/1597148', price: 900 })).toBe(true)
+    expect(isSupplierPromo({ programme: 'Анталья. Акция раннего бронирования', price: 900 })).toBe(true)
+  })
+
+  it('counts the operator\'s crossed-out price as a promotion', () => {
+    expect(isSupplierPromo({ oldPrice: 1000, price: 900 })).toBe(true)
+    expect(isSupplierPromo({ oldPrice: 900, price: 900 })).toBe(false)
+  })
+
+  it('ignores look-alike words and plain programmes', () => {
+    expect(isSupplierPromo({ programme: 'Sport & Spa Resort', fare: 'BASE GDS/1597148', price: 900 })).toBe(false)
+    expect(isSupplierPromo({ programme: 'Анталья из Ташкента', price: 900 })).toBe(false)
+    expect(isSupplierPromo({ price: 900 })).toBe(false)
   })
 })

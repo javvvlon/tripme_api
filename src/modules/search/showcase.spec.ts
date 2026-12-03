@@ -86,23 +86,14 @@ describe('showcase', () => {
     expect(hotelsOf(Array.from({ length: 12 }, (_, index) => offer(`h${index}`, 100 + index)))).toHaveLength(ROUTE_HOTELS)
   })
 
-  it('counts a tour at least 12% under its star category median per night as a deal', () => {
+  it('takes deals only from the operator\'s own old price, never from a computed median', () => {
     const usual = [1000, 1000, 1000, 1000, 1000, 1000].map((amount, index) => offer(`u${index}`, amount))
-    const entry = entryOf([...usual, offer('bargain', 850), offer('slight', 950)])
+    const entry = entryOf([...usual, offer('bargain', 850), offer('marked', 950, 1100)])
 
-    expect(entry.deal?.id).toBe('bargain')
-    expect(entry.saving).toBe(15)
-    expect(entry.savingKind).toBe('median')
-    expect(entryOf(usual).deal).toBeNull()
-  })
-
-  it('compares per night and ignores offers without a star category', () => {
-    const usual = [1000, 1000, 1000, 1000, 1000].map((amount, index) => offer(`u${index}`, amount))
-    const longer = { ...offer('long', 1100), nights: 10 }
-    const unrated = [300, 900, 900, 900, 900, 900].map((amount, index) => ({ ...offer(`n${index}`, amount), hotelStars: null }))
-
-    expect(entryOf([...usual, longer]).deal?.id).toBe('long')
-    expect(entryOf([...usual, ...unrated]).deal).toBeNull()
+    expect(entry.deal?.id).toBe('marked')
+    expect(entry.saving).toBe(14)
+    expect(entry.savingKind).toBe('old_price')
+    expect(entryOf([...usual, offer('bargain', 850)]).deal).toBeNull()
   })
 
   it('orders cards by price, or by saving for the sale preset, and drops empty ones', () => {

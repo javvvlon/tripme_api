@@ -20,6 +20,8 @@ function decodeAttribute(value: string): string {
 
 const clean = (value: string | undefined | null): string => (value ?? '').replace(/\s+/g, ' ').trim()
 
+export const plainText = (value: string | undefined | null): string => clean((value ?? '').replace(/<[^>]*>/g, ' '))
+
 export function parseSamoRows(payload: string): SamoRow[] {
   if (!payload.trim()) return []
 
@@ -96,8 +98,8 @@ export function parseSamoRows(payload: string): SamoRow[] {
       flightCode,
       flightText: clean(decodeAttribute(flight[0]?.getAttribute('title') ?? '')),
 
-      tourName: clean(tr.querySelector('td.tour')?.textContent),
-      fare: clean(tr.querySelector('td.type_price')?.textContent),
+      tourName: plainText(tr.querySelector('td.tour')?.textContent),
+      fare: plainText(tr.querySelector('td.type_price')?.textContent),
       mealText: clean(cells[6]?.textContent),
       roomText: clean(cells[7]?.textContent),
 

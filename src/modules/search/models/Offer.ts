@@ -4,7 +4,7 @@ import type { Money, PriceBreakdown, SupplierRef } from '~/modules/search/contra
 import { mealPlanOf } from '../meal-plans'
 import type { MealPlan } from '../meal-plans'
 import { hotelKey } from '../hotel-key'
-import { isHotDeparture, tashkentToday } from '../hot'
+import { isSupplierPromo } from '../hot'
 import { resortLabel } from '../resorts'
 
 /**
@@ -79,8 +79,10 @@ export class Offer extends Model<IOffer> {
     return super.toObject()
   }
 
-  public isHot(today = tashkentToday()): boolean {
-    return isHotDeparture(this.get('checkIn'), this.isStopped(), today)
+  public isHot(): boolean {
+    if (this.isStopped()) return false
+
+    return isSupplierPromo({ programme: this.get('programme'), fare: this.get('fare'), oldPrice: this.get('oldPrice'), price: this.get('price')?.source?.amount ?? 0 })
   }
 
   public override toObject(): IOffer & { mealPlan: MealPlan | null, hotelKey: string, hot: boolean } {

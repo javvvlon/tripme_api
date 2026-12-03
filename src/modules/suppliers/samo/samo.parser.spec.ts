@@ -81,6 +81,16 @@ describe('parseSamoRows', () => {
     expect(parseSamoRows('not a samo response')).toEqual([])
   })
 
+  it('keeps the programme and fare as plain text when the operator sends markup in them', () => {
+    const row = '<tr class="price_info" data-checkin="20261101" data-nights="7" data-hotel="1">'
+      + '<td class="tour">Отдых в Стамбуле из Ташкента(GDS) &lt;p&gt;&lt;span class="prgt pt prt_20"&gt;&lt;img src="/data/search_tour/prt_20.jpg" alt=""&gt; &lt;/span&gt; Promo&lt;/p&gt;</td>'
+      + '<td class="type_price">BASE_635_promo+ &lt;b&gt;GDS&lt;/b&gt;</td>'
+      + '<td class="td_price"><span data-cat-price="900" data-cat-currency="2" class="price"></span></td></tr>'
+    const [parsed] = parseSamoRows(`samo.jQuery(x).ehtml("${row.replace(/"/g, '\\"')}")`)
+
+    expect(parsed).toMatchObject({ tourName: 'Отдых в Стамбуле из Ташкента(GDS) Promo', fare: 'BASE_635_promo+ GDS' })
+  })
+
   it('reads instant confirmation, the best-price mark and an old price', () => {
     const row = '<tr class="price_info green_row" data-checkin="20261101" data-nights="7" data-hotel="1"><td class="attributes"><span class="icon best_price_img"></span></td>'
       + '<td class="td_price"><span data-cat-price="900" data-cat-price_old="1000" data-cat-currency="2" class="price bron"></span></td></tr>'

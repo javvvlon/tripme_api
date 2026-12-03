@@ -27,6 +27,21 @@ export function isHotDeparture(checkIn: string, stopped: boolean, today: string,
   return left >= 1 && left <= days
 }
 
+const PROMO_MARK = /(^|[^a-z])(spo|promo)([^a-z]|$)|спо\b|акци|спецпредлож/i
+
+export interface IPromoSignals {
+  programme?: string | null
+  fare?: string | null
+  oldPrice?: number | null
+  price: number
+}
+
+export function isSupplierPromo({ programme, fare, oldPrice, price }: IPromoSignals): boolean {
+  if (oldPrice && price > 0 && oldPrice > price) return true
+
+  return PROMO_MARK.test(programme ?? '') || PROMO_MARK.test(fare ?? '')
+}
+
 export function earliestDeparture(now = new Date()): string {
   const tomorrow = tashkentToday(new Date(now.getTime() + 24 * 60 * 60 * 1000))
   const lead = tashkentToday(new Date(now.getTime() + LEAD_HOURS * 60 * 60 * 1000))

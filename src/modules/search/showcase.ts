@@ -20,11 +20,8 @@ export const SHOWCASE_LEAD_DAYS = 7
 
 export const SHOWCASE_SPAN_DAYS = 5
 
-export const DEAL_PERCENT = 12
-
 export const ROUTE_HOTELS = 8
 
-const MIN_GROUP = 5
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 
@@ -66,7 +63,7 @@ export function discountOf(offer: Priced): number {
 export const priceOf = (offer: Pick<IOffer, 'price'>): number =>
   offer.price.uzs?.amount ?? offer.price.converted?.amount ?? offer.price.source.amount
 
-export type SavingKind = 'old_price' | 'median'
+export type SavingKind = 'old_price'
 
 export interface IShowcaseEntry {
   cheapest: IOffer | null
@@ -75,40 +72,6 @@ export interface IShowcaseEntry {
   savingKind: SavingKind | null
   offers: number
   hotels: IOffer[]
-}
-
-const median = (values: number[]): number => {
-  const sorted = [...values].sort((a, b) => a - b)
-  const middle = Math.floor(sorted.length / 2)
-
-  return sorted.length % 2 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2
-}
-
-type Rated = Pick<IOffer, 'price' | 'hotelStars' | 'nights'>
-
-const nightly = (offer: Rated): number => priceOf(offer) / Math.max(1, offer.nights)
-
-const rated = (offer: Rated): boolean => (offer.hotelStars ?? 0) >= 2
-
-export function mediansOf(offers: Rated[]): Map<number, number> {
-  const groups = new Map<number, number[]>()
-
-  for (const offer of offers.filter(rated)) {
-    groups.set(offer.hotelStars!, [...(groups.get(offer.hotelStars!) ?? []), nightly(offer)])
-  }
-
-  return new Map([...groups].filter(([, prices]) => prices.length >= MIN_GROUP).map(([stars, prices]) => [stars, median(prices)]))
-}
-
-export function economyOf(offer: Rated, medians: Map<number, number>): number {
-  const typical = rated(offer) ? medians.get(offer.hotelStars!) : undefined
-  const economy = typical ? Math.round((1 - nightly(offer) / typical) * 100) : 0
-
-  return economy >= DEAL_PERCENT ? economy : 0
-}
-
-export function savingOf(offer: Priced & Rated, medians: Map<number, number>): number {
-  return Math.max(discountOf(offer), economyOf(offer, medians))
 }
 
 export function hotelsOf(offers: IOffer[], limit = ROUTE_HOTELS): IOffer[] {
@@ -128,9 +91,8 @@ export function hotelsOf(offers: IOffer[], limit = ROUTE_HOTELS): IOffer[] {
 export function entryOf(offers: IOffer[]): IShowcaseEntry {
   const sale = offers.filter(offer => offer.availability !== Availability.Stopped)
   const byPrice = [...sale].sort((a, b) => priceOf(a) - priceOf(b))
-  const medians = mediansOf(sale)
   const deals = sale
-    .map(offer => ({ offer, saving: savingOf(offer, medians), kind: (discountOf(offer) >= economyOf(offer, medians) ? 'old_price' : 'median') as SavingKind }))
+    .map(offer => ({ offer, saving: discountOf(offer), kind: 'old_price' as SavingKind }))
     .filter(item => item.saving > 0)
     .sort((a, b) => b.saving - a.saving || priceOf(a.offer) - priceOf(b.offer))
   const best = deals[0]
