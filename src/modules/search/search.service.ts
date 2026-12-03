@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger } from '@nestjs/common'
+import { BadRequestException, Inject, Injectable, Logger } from '@nestjs/common'
 import { isUnsupported } from '~/modules/suppliers/base/contracts'
 import { SUPPLIERS } from '~/modules/suppliers/base/tokens'
 import { OperatorsService } from '~/modules/operators/operators.service'
@@ -19,6 +19,10 @@ import { cheapestOnSale } from './sale'
 import { hotelKey, hotelLabel, matchesHotel } from './hotel-key'
 import { resortTowns } from './areas'
 import { withKnownStars } from './stars'
+import { judgeOffer, parseOfferId } from './offer-check'
+import type { IOfferCheck } from './offer-check'
+import { toCriteria } from './search.query'
+import type { SearchQueryDto } from './search.query'
 
 export interface IHotelSuggestion {
   key: string
@@ -114,7 +118,7 @@ export class SearchService {
   ): Promise<SupplierRun> {
     const started = Date.now()
     const key = searchCacheKey(supplier.ref.id, criteria, page)
-    const stored = await this.cache.getJson<{ offers: IOffer[], hasMore: boolean }>(key)
+    const stored = await this.cache.getJson<{ offers: IOffer[], hasMore: boolean, at?: string }>(key)
 
     if (stored) {
       const offers = await this.withCbuUzs(stored.offers.map(offer => new Offer(offer)))
@@ -128,6 +132,7 @@ export class SearchService {
           offers: offers.length,
           tookMs: Date.now() - started,
           cached: true,
+          ...(stored.at ? { checkedAt: stored.at } : {}),
         },
       }
     }
@@ -152,11 +157,12 @@ export class SearchService {
     try {
       const result = await supplier.fetchPage(criteria, page, signal)
       const offers = cheapestOnSale(result.offers)
+      const checkedAt = new Date().toISOString()
 
       if (!signal?.aborted) {
         const raw = offers.map(offer => offer.payload())
 
-        void this.cache.setJson(key, { offers: raw, hasMore: result.hasMore }, SEARCH_CACHE_TTL_MS)
+        void this.cache.setJson(key, { offers: raw, hasMore: result.hasMore, at: checkedAt }, SEARCH_CACHE_TTL_MS)
       }
 
       return {
@@ -167,6 +173,7 @@ export class SearchService {
           state: SupplierState.Done,
           offers: offers.length,
           tookMs: Date.now() - started,
+          checkedAt,
         },
       }
     }
@@ -272,6 +279,38 @@ export class SearchService {
 
       return () => abort.abort()
     })
+  }
+
+  async offer(query: SearchQueryDto): Promise<IOfferCheck> {
+    const ref = parseOfferId(query.id)
+
+    if (!ref) throw new BadRequestException('unknown offer')
+
+    const seen = Number(query.seen)
+    const criteria = toCriteria({
+      mode: query.mode,
+      from: query.from,
+      to: query.to,
+      adults: query.adults,
+      children: query.children,
+      currency: query.currency,
+      date: ref.checkIn,
+      dateTo: ref.checkIn,
+      nights: String(ref.nights),
+      nightsTo: String(ref.nights),
+      hotels: query.hotels,
+      suppliers: ref.supplier,
+    })
+    const page = await this.fetchPage(criteria, 1)
+    const status = page.statuses.find(item => item.supplier.id === ref.supplier)
+
+    return judgeOffer(
+      ref,
+      page.offers.map(offer => offer.toObject()),
+      status,
+      Number.isFinite(seen) && seen > 0 ? seen : null,
+      status?.checkedAt ?? null,
+    )
   }
 
   async soonest(criteria: SearchCriteria, signal?: AbortSignal): Promise<SoonestDeparture> {

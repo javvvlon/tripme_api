@@ -56,6 +56,11 @@ export class SearchController {
     return this.search.stream(criteria).pipe(map(event => ({ data: event })))
   }
 
+  @Get('offer')
+  async offer(@Query() query: SearchQueryDto): Promise<unknown> {
+    return this.search.offer(query)
+  }
+
   @Get('offers')
   async offers(@Query() query: SearchQueryDto, @Query('page') page?: string): Promise<unknown> {
     const criteria = toCriteria(query)

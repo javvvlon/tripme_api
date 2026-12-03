@@ -64,6 +64,7 @@ export interface SupplierStatus {
   reason?: string
   tookMs?: number
   cached?: boolean
+  checkedAt?: string
 }
 
 export interface SearchEvent {
