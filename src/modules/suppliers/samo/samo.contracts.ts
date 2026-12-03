@@ -37,6 +37,9 @@ export interface SamoRow {
   flightCode: string
   flightText: string
 
+  claim: string
+  departureTime: string
+
   tourName: string
   fare: string
   mealText: string

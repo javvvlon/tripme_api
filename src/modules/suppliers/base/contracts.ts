@@ -1,4 +1,5 @@
-import type { Offer } from '~/modules/search/models/Offer'
+import type { IOffer, Offer } from '~/modules/search/models/Offer'
+import type { ISupplierOfferDetails } from '~/modules/search/contracts/details'
 import type { RouteFacts } from '~/modules/suppliers/dictionary/routes.service'
 import type { ProductMode, SearchCriteria, SupplierRef } from '~/modules/search/contracts/search'
 import type { ReferenceItem } from '~/modules/suppliers/dictionary/dictionary.contracts'
@@ -60,6 +61,8 @@ export interface ISupplier {
   uzsRates?: () => Promise<Record<string, number>>
 
   productCountries?: (mode: ProductMode) => Promise<ReferenceItem[]>
+
+  offerDetails?: (offer: IOffer) => Promise<ISupplierOfferDetails | null>
 }
 
 export interface ISupplierTown {

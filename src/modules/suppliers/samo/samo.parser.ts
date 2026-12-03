@@ -22,6 +22,12 @@ const clean = (value: string | undefined | null): string => (value ?? '').replac
 
 export const plainText = (value: string | undefined | null): string => clean((value ?? '').replace(/<[^>]*>/g, ' '))
 
+const departureOf = (tr: ReturnType<typeof parseHtml>): string => {
+  const time = clean(tr.querySelectorAll('td.sortie span').find(span => span.getAttribute('data-popup') === 'вылеты')?.textContent)
+
+  return /^\d{1,2}:\d{2}$/.test(time) ? time : ''
+}
+
 export function parseSamoRows(payload: string): SamoRow[] {
   if (!payload.trim()) return []
 
@@ -97,6 +103,9 @@ export function parseSamoRows(payload: string): SamoRow[] {
       availabilityText: clean(decodeAttribute(availability[0]?.getAttribute('title') ?? '')),
       flightCode,
       flightText: clean(decodeAttribute(flight[0]?.getAttribute('title') ?? '')),
+
+      claim: attr('data-cat-claim'),
+      departureTime: departureOf(tr),
 
       tourName: plainText(tr.querySelector('td.tour')?.textContent),
       fare: plainText(tr.querySelector('td.type_price')?.textContent),

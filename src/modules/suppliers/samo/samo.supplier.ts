@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { Inject, Optional } from '@nestjs/common'
 import { BaseSupplier } from '~/modules/suppliers/base/supplier'
 import { CacheService } from '~/shared/cache/cache.service'
@@ -22,6 +23,9 @@ import { hotelKey } from '~/modules/search/hotel-key'
 import { uzsByOperator } from '~/modules/search/uzs'
 import type { ISupplierHotel, ISupplierTown } from '~/modules/suppliers/base/contracts'
 import { townsIn } from '~/modules/search/areas'
+import { parseExtras, parseFlights, parseIncluded } from './samo.details'
+import type { IOffer } from '~/modules/search/models/Offer'
+import type { ISupplierOfferDetails } from '~/modules/search/contracts/details'
 
 /**
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
@@ -32,6 +36,12 @@ const SAMO_USER_AGENT =
 
 const CATALOG_TTL_MS = 12 * 60 * 60 * 1000
 const CATALOG_RETRY_MS = 10 * 60 * 1000
+const DETAILS_TIMEOUT_MS = 20_000
+
+const DETAILS_TTL_MS = 30 * 60 * 1000
+
+const DETAIL_MARKERS: Record<string, RegExp> = { CONTENT: /resultset|ADDITIONAL_SERVICES/, STATS: /search_stat|freights|chart-info/ }
+
 const FORM_PAGE_TTL_MS = 60 * 60 * 1000
 
 const looksLikeForm = (html: string): boolean => html.includes('TOWNFROMINC')
@@ -288,6 +298,46 @@ export abstract class SamoSupplier extends BaseSupplier<SamoQuery, SamoRow> {
     const { hotels } = await this.catalogOf(townFrom, state, this.constants.STATEFROM ?? '')
 
     return [...hotels].filter(([, hotel]) => hotel.name).map(([code, hotel]) => ({ code, name: hotel.name, stars: hotel.starCount }))
+  }
+
+  async offerDetails(offer: IOffer): Promise<ISupplierOfferDetails | null> {
+    const key = offer.supplierKey
+
+    if (!key?.claim || offer.product === 'excursion') return null
+
+    const base = offer.product === 'hotel' ? moduleUrl(this.baseUrl, 'hotels') : this.baseUrl
+    const ask = async (action: string): Promise<string> => {
+      const cacheKey = `samo-detail:v1:${this.ref.id}:${action}:${createHash('sha1').update(key.claim).digest('hex')}`
+      const stored = await this.cache?.getText(cacheKey)
+
+      if (stored) return stored
+
+      const params = new URLSearchParams({
+        samo_action: action,
+        TOWNFROMINC: key.townFrom,
+        STATEINC: key.state,
+        STATEFROM: key.stateFrom,
+        CATCLAIM: key.claim,
+        CURRENCY: key.currency,
+      })
+
+      try {
+        const html = await this.transport.fetch(`${base}?${params.toString()}`, { headers: this.requestHeaders, signal: AbortSignal.timeout(DETAILS_TIMEOUT_MS) })
+
+        if (DETAIL_MARKERS[action]!.test(html)) void this.cache?.setText(cacheKey, html, DETAILS_TTL_MS)
+
+        return html
+      }
+      catch {
+        return ''
+      }
+    }
+
+    const [content, stats] = await Promise.all([ask('CONTENT'), offer.product ? Promise.resolve('') : ask('STATS')])
+
+    if (!content && !stats) return null
+
+    return { included: parseIncluded(content), extras: parseExtras(content), flights: parseFlights(stats) }
   }
 
   async towns(departureSlug: string, countrySlug: string): Promise<ISupplierTown[]> {

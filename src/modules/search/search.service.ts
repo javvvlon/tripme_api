@@ -20,7 +20,9 @@ import { hotelKey, hotelLabel, matchesHotel } from './hotel-key'
 import { resortTowns } from './areas'
 import { withKnownStars } from './stars'
 import { judgeOffer, parseOfferId } from './offer-check'
-import type { IOfferCheck } from './offer-check'
+import type { IOfferCheck, IOfferRef } from './offer-check'
+import { EMPTY_DETAILS, presentDetails } from './offer-details'
+import type { IClientOfferDetails, ISupplierOfferDetails } from './contracts/details'
 import { toCriteria } from './search.query'
 import type { SearchQueryDto } from './search.query'
 
@@ -281,13 +283,8 @@ export class SearchService {
     })
   }
 
-  async offer(query: SearchQueryDto): Promise<IOfferCheck> {
-    const ref = parseOfferId(query.id)
-
-    if (!ref) throw new BadRequestException('unknown offer')
-
-    const seen = Number(query.seen)
-    const criteria = toCriteria({
+  private offerCriteria(ref: IOfferRef, query: SearchQueryDto): SearchCriteria {
+    return toCriteria({
       mode: query.mode,
       from: query.from,
       to: query.to,
@@ -301,7 +298,15 @@ export class SearchService {
       hotels: query.hotels,
       suppliers: ref.supplier,
     })
-    const page = await this.fetchPage(criteria, 1)
+  }
+
+  async offer(query: SearchQueryDto): Promise<IOfferCheck> {
+    const ref = parseOfferId(query.id)
+
+    if (!ref) throw new BadRequestException('unknown offer')
+
+    const seen = Number(query.seen)
+    const page = await this.fetchPage(this.offerCriteria(ref, query), 1)
     const status = page.statuses.find(item => item.supplier.id === ref.supplier)
 
     return judgeOffer(
@@ -311,6 +316,26 @@ export class SearchService {
       Number.isFinite(seen) && seen > 0 ? seen : null,
       status?.checkedAt ?? null,
     )
+  }
+
+  async offerDetails(query: SearchQueryDto): Promise<IClientOfferDetails> {
+    const ref = parseOfferId(query.id)
+
+    if (!ref) throw new BadRequestException('unknown offer')
+
+    const page = await this.fetchPage(this.offerCriteria(ref, query), 1)
+    const offer = page.offers.find(item => item.get('id') === ref.id)?.payload()
+
+    if (!offer) return presentDetails(EMPTY_DETAILS, { departureTime: null } as IOffer, [])
+
+    const supplier = this.suppliers.find(item => item.ref.id === ref.supplier)
+    const raw: ISupplierOfferDetails | null = supplier?.offerDetails && offer.supplierKey?.claim
+      ? await supplier.offerDetails(offer).catch(() => null)
+      : null
+
+    const names = this.suppliers.flatMap(item => [item.ref.name, item.ref.name.replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2'), item.ref.id])
+
+    return presentDetails(raw ?? EMPTY_DETAILS, offer, names)
   }
 
   async soonest(criteria: SearchCriteria, signal?: AbortSignal): Promise<SoonestDeparture> {

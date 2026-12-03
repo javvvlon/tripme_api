@@ -6,6 +6,7 @@ import type { MealPlan } from '../meal-plans'
 import { hotelKey } from '../hotel-key'
 import { isSupplierPromo } from '../hot'
 import { resortLabel } from '../resorts'
+import type { ISupplierKey } from '../contracts/details'
 
 /**
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
@@ -48,6 +49,9 @@ export interface IOffer {
 
   product?: OfferProduct
   flightIncluded?: boolean
+
+  departureTime?: string | null
+  supplierKey?: ISupplierKey | null
 }
 
 export type OfferProduct = 'hotel' | 'excursion'
@@ -87,8 +91,9 @@ export class Offer extends Model<IOffer> {
 
   public override toObject(): IOffer & { mealPlan: MealPlan | null, hotelKey: string, hot: boolean } {
     const district = this.get('district')
+    const { supplierKey: _key, ...visible } = super.toObject()
 
-    return { ...super.toObject(), district: district ? resortLabel(district) : district, mealPlan: this.resolveMealPlan(), hotelKey: hotelKey(this.get('hotelName')), hot: this.isHot() }
+    return { ...visible, district: district ? resortLabel(district) : district, mealPlan: this.resolveMealPlan(), hotelKey: hotelKey(this.get('hotelName')), hot: this.isHot() }
   }
 
   public dedupeKey(): string {

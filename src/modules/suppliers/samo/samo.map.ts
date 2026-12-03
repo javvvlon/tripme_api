@@ -117,6 +117,10 @@ export function mapSamoRow(
     fare: row.fare || null,
 
     oldPrice: Number(row.priceOld) > amount ? Number(row.priceOld) : null,
+    departureTime: row.departureTime || null,
+    supplierKey: row.claim
+      ? { townFrom: row.townfrom, state: row.state, stateFrom: row.statefrom, claim: row.claim, currency: row.currencySource }
+      : null,
     instantConfirm: row.instantConfirm,
     bestPrice: row.bestPrice,
 
