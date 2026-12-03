@@ -134,6 +134,8 @@ describe('refresh token grace window', () => {
     expect(openPair(sealed, 'refresh-999')).toBeNull()
     expect(openPair(sealed, first)).toEqual(pair)
     expect(openPair('not.a.pair', first)).toBeNull()
-    expect(openPair(sealPair(pair, first).replace(/^./, 'x'), first)).toBeNull()
+    const resealed = sealPair(pair, first)
+
+    expect(openPair(`${resealed[0] === 'A' ? 'B' : 'A'}${resealed.slice(1)}`, first)).toBeNull()
   })
 })
