@@ -190,6 +190,7 @@ function build(): void {
     { hash: async (value: string) => `h:${value}`, verify: async (value: string, stored: string) => stored === `h:${value}` } as never,
     {} as never,
     phoneCodes,
+    { store: new MemoryStore() } as never,
   )
   auth.onAccountDeleted(async (id) => { forgotten.push(id) })
 }

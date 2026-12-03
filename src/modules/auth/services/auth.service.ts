@@ -8,6 +8,8 @@ import { SessionRepository } from '~/modules/auth/repositories/session.repositor
 import { PasswordService } from './password.service'
 import { TokenService } from './token.service'
 import { PhoneCodeService } from './phone-code.service'
+import { CacheService } from '~/shared/cache/cache.service'
+import { REFRESH_GRACE_HOPS, REFRESH_GRACE_MS, graceKey, openPair, sealPair } from '~/modules/auth/rules/refresh-grace.rules'
 import { UserRole } from '~/modules/auth/contracts/auth'
 import type { ILoginData, IPhoneCodeSent, ISignupData, ITokenPair } from '~/modules/auth/contracts/auth'
 import type { User } from '~/modules/auth/models/User'
@@ -37,6 +39,7 @@ export class AuthService {
     private readonly passwords: PasswordService,
     private readonly tokens: TokenService,
     private readonly phoneCodes: PhoneCodeService,
+    private readonly cache: CacheService,
   ) {}
 
   async login(data: ILoginData, context: IRequestContext = {}): Promise<ITokenPair> {
@@ -75,6 +78,10 @@ export class AuthService {
     const session = await this.sessions.findActive(refreshToken)
 
     if (!session) {
+      const rotated = await this.recentlyRotated(refreshToken)
+
+      if (rotated) return rotated
+
       const reused = await this.sessions.wasUsed(refreshToken)
 
       if (reused) {
@@ -88,9 +95,28 @@ export class AuthService {
     const user = await this.users.findById(session.userId)
     if (!user || user.get('archived')) throw new UnauthorizedException('Session expired')
 
+    const pair = await this.tokens.issue(user, context)
+
+    await this.cache.store.set(graceKey(SessionRepository.hash(refreshToken)), sealPair(pair, refreshToken), REFRESH_GRACE_MS)
     await this.sessions.revoke(refreshToken)
 
-    return this.tokens.issue(user, context)
+    return pair
+  }
+
+  private async recentlyRotated(refreshToken: string): Promise<ITokenPair | null> {
+    let token = refreshToken
+
+    for (let hop = 0; hop < REFRESH_GRACE_HOPS; hop++) {
+      const sealed = await this.cache.store.get(graceKey(SessionRepository.hash(token)))
+      const pair = sealed ? openPair(sealed, token) : null
+
+      if (!pair) return null
+      if (await this.sessions.findActive(pair.refresh_token)) return pair
+
+      token = pair.refresh_token
+    }
+
+    return null
   }
 
   async logout(refreshToken: string | null): Promise<void> {
