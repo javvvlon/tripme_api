@@ -11,12 +11,13 @@ import { MessagesService } from './messages.service'
 import { ClientMessagesController, StaffMessagesController } from './messages.controller'
 import { MessagesStreamController } from './messages-stream.controller'
 import { MessagesHub } from './messages.hub'
+import { OperatorEntity } from '~/modules/operators/operator.entity'
 
 /**
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
  */
 @Module({
-  imports: [AuthModule, LeadsModule, TypeOrmModule.forFeature([ConversationEntity, MessageEntity, UserEntity, LeadEntity])],
+  imports: [AuthModule, LeadsModule, TypeOrmModule.forFeature([ConversationEntity, MessageEntity, UserEntity, LeadEntity, OperatorEntity])],
   controllers: [ClientMessagesController, StaffMessagesController, MessagesStreamController],
   providers: [MessagesService, MessagesHub],
   exports: [MessagesService],

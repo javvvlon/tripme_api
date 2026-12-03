@@ -1,4 +1,4 @@
-import { ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common'
+import { ForbiddenException, Inject, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { DataSource, In, Repository } from 'typeorm'
 import { UserEntity } from '~/modules/auth/entities'
@@ -12,13 +12,15 @@ import { smsNotificationsOn } from '~/shared/messaging/sms.rules'
 import { siteUrl } from '~/modules/esim/esim.links'
 import { routeOf } from '~/modules/notifications/notification.rules'
 import { ConversationEntity, MessageEntity } from './message.entities'
-import { AuthorRole, messageBody, unreadFor } from './message.rules'
+import { AuthorRole, REPLY_WINDOW_MS, inboxSearch, maskPhone, messageBody, unreadFor } from './message.rules'
 import { MessageKind, decide, decisionReply, quoteVariants } from './quote.rules'
 import type { IQuoteData, VariantDecision } from './quote.rules'
 import { LeadEntity } from '~/modules/leads/lead.entity'
 import { LeadsService } from '~/modules/leads/leads.service'
-import { LEAD_PREFIX, reference } from '~/shared/helpers/reference'
+import { LEAD_PREFIX, ORDER_PREFIX, reference } from '~/shared/helpers/reference'
 import { MessagesHub } from './messages.hub'
+import { OperatorEntity } from '~/modules/operators/operator.entity'
+import { findSupplierMention } from '~/shared/helpers/brand'
 
 export interface IMessagePayload {
   id: string
@@ -48,13 +50,71 @@ export interface IInboxRow {
   client_id: string
   name: string
   email: string
+  phone: string
   last_body: string
   last_author: string
   last_message_at: string | null
   unread: number
+  awaiting_since: string | null
+  ref: { kind: 'order' | 'lead', id: string, label: string, status: string } | null
+  manager: { id: string, name: string } | null
+}
+
+interface IInboxSqlRow {
+  client_id: string
+  name: string | null
+  email: string | null
+  phone: string | null
+  last_message_at: Date | null
+  last_body: string | null
+  last_author: string | null
+  unread: string
+  awaiting_since: Date | null
+  order_id: string | null
+  order_no: string | null
+  order_status: string | null
+  order_created_at: Date | null
+  lead_id: string | null
+  lead_no: string | null
+  lead_status: string | null
+  lead_created_at: Date | null
+  manager_id: string | null
+  manager_name: string | null
+}
+
+const iso = (value: Date | null): string | null => (value ? new Date(value).toISOString() : null)
+
+function inboxRef(row: IInboxSqlRow): IInboxRow['ref'] {
+  if (row.order_id) {
+    return { kind: 'order', id: row.order_id, label: reference(ORDER_PREFIX, Number(row.order_no ?? 0), row.order_created_at ?? new Date()), status: row.order_status ?? '' }
+  }
+
+  if (row.lead_id) {
+    return { kind: 'lead', id: row.lead_id, label: reference(LEAD_PREFIX, Number(row.lead_no ?? 0), row.lead_created_at ?? new Date()), status: row.lead_status ?? '' }
+  }
+
+  return null
+}
+
+function inboxRow(row: IInboxSqlRow): IInboxRow {
+  return {
+    client_id: row.client_id,
+    name: row.name || row.email || maskPhone(row.phone) || '',
+    email: row.email ?? '',
+    phone: maskPhone(row.phone),
+    last_body: row.last_body ?? '',
+    last_author: row.last_author ?? '',
+    last_message_at: iso(row.last_message_at),
+    unread: Number(row.unread),
+    awaiting_since: iso(row.awaiting_since),
+    ref: inboxRef(row),
+    manager: row.manager_id ? { id: row.manager_id, name: row.manager_name ?? '' } : null,
+  }
 }
 
 const THREAD_LIMIT = 300
+
+const OPERATOR_TERMS_TTL_MS = 5 * 60 * 1000
 
 /**
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
@@ -66,11 +126,40 @@ export class MessagesService {
     @InjectRepository(MessageEntity) private readonly messages: Repository<MessageEntity>,
     @InjectRepository(UserEntity) private readonly users: Repository<UserEntity>,
     @InjectRepository(LeadEntity) private readonly leads: Repository<LeadEntity>,
+    @InjectRepository(OperatorEntity) private readonly operators: Repository<OperatorEntity>,
     private readonly leadsService: LeadsService,
     private readonly dataSource: DataSource,
     @Inject(MESSENGER) private readonly messenger: IMessenger,
     private readonly hub: MessagesHub,
   ) {}
+
+  private terms: { at: number, list: string[] } | null = null
+
+  private async operatorTerms(): Promise<string[]> {
+    if (this.terms && Date.now() - this.terms.at < OPERATOR_TERMS_TTL_MS) return this.terms.list
+
+    const rows = await this.operators.find({ select: { slug: true, name: true, tin: true } })
+    const list = [...new Set(rows
+      .flatMap(row => [row.name, row.name.replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2'), row.slug, row.tin])
+      .map(value => (value ?? '').trim())
+      .filter(value => value.length >= 3))]
+
+    this.terms = { at: Date.now(), list }
+
+    return list
+  }
+
+  private async assertNoOperator(texts: string[]): Promise<void> {
+    const terms = await this.operatorTerms()
+
+    for (const text of texts) {
+      const term = findSupplierMention(text, terms)
+
+      if (term) {
+        throw new UnprocessableEntityException({ statusCode: 422, code: 'operator_named', term, message: 'A message to a client cannot name a tour operator' })
+      }
+    }
+  }
 
   private readonly staffListeners: Array<(message: MessageEntity) => Promise<void>> = []
 
@@ -113,7 +202,11 @@ export class MessagesService {
   async postAsStaff(viewer: IViewer, clientId: string, raw: unknown): Promise<IMessagePayload> {
     await this.assertStaffSees(viewer, clientId)
 
-    const message = await this.post(clientId, AuthorRole.Staff, viewer.id, messageBody(raw))
+    const body = messageBody(raw)
+
+    await this.assertNoOperator([body])
+
+    const message = await this.post(clientId, AuthorRole.Staff, viewer.id, body)
 
     await this.markRead(clientId, 'staff')
     void this.alertClient(clientId).catch(() => undefined)
@@ -135,8 +228,11 @@ export class MessagesService {
       locale: ['ru', 'uz', 'en'].includes(String(input.locale)) ? String(input.locale) : 'ru',
       variants: quoteVariants(input.variants),
     }
+    const body = messageBody(input.body)
 
-    const message = await this.post(clientId, AuthorRole.Staff, viewer.id, messageBody(input.body), null, MessageKind.Quote, data)
+    await this.assertNoOperator([body, ...data.variants.flatMap(variant => [variant.title, variant.summary])])
+
+    const message = await this.post(clientId, AuthorRole.Staff, viewer.id, body, null, MessageKind.Quote, data)
 
     await this.leadsService.quoted(lead.id, viewer)
     await this.markRead(clientId, 'staff')
@@ -210,37 +306,76 @@ export class MessagesService {
     return unreadFor(rows, 'client', conversation.clientReadAt)
   }
 
-  async inbox(viewer: IViewer): Promise<IInboxRow[]> {
-    const builder = this.dataSource
-      .createQueryBuilder()
-      .select('c.client_id', 'client_id')
-      .addSelect(`trim(u.first_name || ' ' || u.last_name)`, 'name')
-      .addSelect('u.email', 'email')
-      .addSelect('u.phone_number', 'phone')
-      .addSelect('c.last_message_at', 'last_message_at')
-      .addSelect('(select m.body from messages m where m.client_id = c.client_id order by m.created_at desc limit 1)', 'last_body')
-      .addSelect('(select m.author_role from messages m where m.client_id = c.client_id order by m.created_at desc limit 1)', 'last_author')
-      .addSelect(`(select count(*) from messages m where m.client_id = c.client_id and m.author_role = 'client' and (c.staff_read_at is null or m.created_at > c.staff_read_at))`, 'unread')
-      .from(ConversationEntity, 'c')
-      .innerJoin(UserEntity, 'u', 'u.id = c.client_id')
-      .where('u.deleted_at is null')
-      .andWhere('c.last_message_at is not null')
-      .orderBy('c.last_message_at', 'DESC')
-      .limit(200)
+  async inbox(viewer: IViewer, query = ''): Promise<IInboxRow[]> {
+    const params: unknown[] = []
+    const where: string[] = ['u.deleted_at is null', 'c.last_message_at is not null']
+    const param = (value: unknown): string => {
+      params.push(value)
 
-    if (!seesEveryone(viewer)) builder.andWhere(this.visibleSql(), { viewer: viewer.id })
+      return `$${params.length}`
+    }
 
-    const rows = await builder.getRawMany<{ client_id: string, name: string, email: string | null, phone: string, last_message_at: Date | null, last_body: string, last_author: string, unread: string }>()
+    if (!seesEveryone(viewer)) {
+      const me = param(viewer.id)
 
-    return rows.map(row => ({
-      client_id: row.client_id,
-      name: row.name || row.email || row.phone || '',
-      email: row.email ?? '',
-      last_body: row.last_body ?? '',
-      last_author: row.last_author ?? '',
-      last_message_at: row.last_message_at ? new Date(row.last_message_at).toISOString() : null,
-      unread: Number(row.unread),
-    }))
+      where.push(`(exists (select 1 from leads l where l.user_id = c.client_id and l.manager_id = ${me})
+        or exists (select 1 from orders o join leads l on l.id = o.lead_id where l.user_id = c.client_id and o.manager_id = ${me}))`)
+    }
+
+    const search = inboxSearch(query)
+
+    if (search.kind === 'order') {
+      where.push(`exists (select 1 from orders o join leads l on l.id = o.lead_id where l.user_id = c.client_id and o.order_no = ${param(search.value)})`)
+    }
+    else if (search.kind === 'lead') {
+      where.push(`exists (select 1 from leads l where l.user_id = c.client_id and l.order_id = ${param(search.value)})`)
+    }
+    else if (search.kind === 'digits') {
+      const like = param(`%${search.value}%`)
+      const number = param(Number(search.value))
+
+      where.push(`(regexp_replace(coalesce(u.phone_number, ''), '[^0-9]', '', 'g') like ${like}
+        or exists (select 1 from orders o join leads l on l.id = o.lead_id where l.user_id = c.client_id and o.order_no = ${number})
+        or exists (select 1 from leads l where l.user_id = c.client_id and l.order_id = ${number}))`)
+    }
+    else if (search.kind === 'text') {
+      const like = param(`%${search.value}%`)
+
+      where.push(`(trim(u.first_name || ' ' || u.last_name) ilike ${like} or coalesce(u.email, '') ilike ${like})`)
+    }
+
+    const rows = await this.dataSource.query(
+      `select c.client_id, trim(u.first_name || ' ' || u.last_name) as name, u.email, u.phone_number as phone, c.last_message_at,
+         last.body as last_body, last.author_role as last_author,
+         (select count(*) from messages m where m.client_id = c.client_id and m.author_role = 'client'
+           and (c.staff_read_at is null or m.created_at > c.staff_read_at)) as unread,
+         (select min(m.created_at) from messages m where m.client_id = c.client_id and m.author_role = 'client'
+           and m.created_at > coalesce((select max(s.created_at) from messages s where s.client_id = c.client_id and s.author_role = 'staff'), 'epoch'::timestamptz)) as awaiting_since,
+         ao.id as order_id, ao.order_no, ao.status as order_status, ao.created_at as order_created_at,
+         al.id as lead_id, al.order_id as lead_no, al.status as lead_status, al.created_at as lead_created_at,
+         mu.id as manager_id, trim(mu.first_name || ' ' || mu.last_name) as manager_name
+       from conversations c
+       join users u on u.id = c.client_id
+       left join lateral (select m.body, m.author_role from messages m where m.client_id = c.client_id order by m.created_at desc limit 1) last on true
+       left join lateral (select o.id, o.order_no, o.status, o.created_at, o.manager_id from orders o join leads l on l.id = o.lead_id
+         where l.user_id = c.client_id and o.archived_at is null and l.archived_at is null and o.status not in ('completed', 'cancelled')
+         order by o.created_at desc limit 1) ao on true
+       left join lateral (select l.id, l.order_id, l.status, l.created_at, l.manager_id from leads l
+         where l.user_id = c.client_id and l.archived_at is null and l.status in ('new', 'in_progress', 'quote_sent')
+         order by l.created_at desc limit 1) al on true
+       left join users mu on mu.id = coalesce(ao.manager_id, al.manager_id)
+       where ${where.join(' and ')}
+       order by c.last_message_at desc
+       limit 200`,
+      params,
+    ) as IInboxSqlRow[]
+
+    return rows.map(row => inboxRow(row))
+  }
+
+  async overdueFor(viewer: IViewer, now = Date.now()): Promise<number> {
+    return (await this.inbox(viewer)).filter(row =>
+      row.manager?.id === viewer.id && row.awaiting_since && now - Date.parse(row.awaiting_since) >= REPLY_WINDOW_MS).length
   }
 
   async staffUnreadFor(viewer: IViewer, clientId: string): Promise<number> {
@@ -261,11 +396,6 @@ export class MessagesService {
 
   async forget(clientId: string): Promise<void> {
     await this.conversations.delete({ clientId })
-  }
-
-  private visibleSql(): string {
-    return `(exists (select 1 from leads l where l.user_id = c.client_id and l.manager_id = :viewer)
-      or exists (select 1 from orders o join leads l on l.id = o.lead_id where l.user_id = c.client_id and o.manager_id = :viewer))`
   }
 
   private async assertStaffSees(viewer: IViewer, clientId: string): Promise<void> {

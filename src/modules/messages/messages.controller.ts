@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, ParseIntPipe, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common'
+import { Body, Controller, Get, HttpCode, Param, ParseIntPipe, ParseUUIDPipe, Post, Query, UseGuards } from '@nestjs/common'
 import { AuthGuard } from '~/modules/auth/guards/auth.guard'
 import { RolesGuard } from '~/modules/auth/guards/roles.guard'
 import { CurrentUser, Roles } from '~/modules/auth/decorators'
@@ -53,8 +53,8 @@ export class StaffMessagesController {
   constructor(private readonly messages: MessagesService) {}
 
   @Get('messages')
-  inbox(@CurrentUser() claims: IAccessTokenClaims) {
-    return this.messages.inbox(viewerOf(claims))
+  inbox(@CurrentUser() claims: IAccessTokenClaims, @Query('q') q?: string) {
+    return this.messages.inbox(viewerOf(claims), typeof q === 'string' ? q : '')
   }
 
   @Get('messages/unread')

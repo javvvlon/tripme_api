@@ -9,6 +9,40 @@ const edges = new RegExp(`^[\\s${escapeRegExp(SEPARATORS)}]+|[\\s${escapeRegExp(
 
 const repeated = new RegExp(`([${escapeRegExp(SEPARATORS)}])(\\s*[${escapeRegExp(SEPARATORS)}])+`, 'g')
 
+const LODGING_AFTER = /^[\s\-–—,.]*(hotel|resort|suites?|otel|spa|beach|club|отель|отеля|отеле|отелю|резорт)(?![\p{L}\p{N}])/iu
+const LODGING_BEFORE = /(hotel|otel|отель|отеля|отеле|отелю)[\s\-–—,.]*$/iu
+
+const phrase = (name: string): RegExp => {
+  const words = name.trim().split(/[\s\-_.&]+/).filter(Boolean).map(escapeRegExp)
+
+  return new RegExp(`(^|[^\\p{L}\\p{N}])(${words.join('[\\s\\-_.&]*')})(?=$|[^\\p{L}\\p{N}])`, 'giu')
+}
+
+export function findSupplierMention(text: string, names: Array<string | null | undefined>): string | null {
+  for (const raw of names) {
+    const name = (raw ?? '').trim()
+
+    if (name.length < 3) continue
+
+    if (/^\d+$/.test(name)) {
+      if (name.length >= 9 && new RegExp(`(^|\\D)${name}(?=\\D|$)`).test(text)) return name
+
+      continue
+    }
+
+    for (const match of text.matchAll(phrase(name))) {
+      const start = (match.index ?? 0) + match[1]!.length
+      const end = start + match[2]!.length
+
+      if (LODGING_AFTER.test(text.slice(end)) || LODGING_BEFORE.test(text.slice(0, start))) continue
+
+      return match[2]!
+    }
+  }
+
+  return null
+}
+
 export function withoutSupplier(text: string, names: Array<string | null | undefined>): string {
   let out = text
 

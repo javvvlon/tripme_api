@@ -40,6 +40,7 @@ export interface IMyWork {
   draft_orders: number
   requested_orders: number
   unread_messages: number
+  overdue_replies: number
 }
 
 const text = (value: unknown, limit: number): string => (typeof value === 'string' ? value.trim().slice(0, limit) : '')
@@ -146,6 +147,7 @@ export class TeamService {
       draft_orders: Number(counts.draft_orders),
       requested_orders: Number(counts.requested_orders),
       unread_messages: await this.messages.staffUnread(viewer),
+      overdue_replies: await this.messages.overdueFor(viewer),
     }
   }
 
