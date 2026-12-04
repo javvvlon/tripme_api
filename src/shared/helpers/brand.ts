@@ -3,6 +3,19 @@
  */
 const SEPARATORS = ',/·|:–—-'
 
+export interface IOperatorNaming {
+  name?: string | null
+  slug?: string | null
+  tin?: string | null
+}
+
+export function operatorTermsOf(rows: IOperatorNaming[]): string[] {
+  return [...new Set(rows
+    .flatMap(row => [row.name ?? '', (row.name ?? '').replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2'), row.slug ?? '', row.tin ?? ''])
+    .map(value => value.trim())
+    .filter(value => value.length >= 3))]
+}
+
 const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 const edges = new RegExp(`^[\\s${escapeRegExp(SEPARATORS)}]+|[\\s${escapeRegExp(SEPARATORS)}]+$`, 'g')

@@ -48,6 +48,11 @@ export const smsFailed = (): ServiceUnavailableException => new ServiceUnavailab
   message: 'Не удалось отправить SMS. Попробуйте ещё раз чуть позже.',
 })
 
+export interface IPhoneCodeOptions {
+  params?: Record<string, string>
+  target?: string
+}
+
 const wrongCode = (left: number): BadRequestException => new BadRequestException({
   statusCode: 400,
   code: 'invalid_code',
@@ -79,11 +84,11 @@ export class PhoneCodeService {
     if (!this.messenger.available('sms')) throw new ServiceUnavailableException({ statusCode: 503, code: 'sms_unavailable', message })
   }
 
-  async send(purpose: PhoneCodePurpose, phone: string, kind: MessageKind, locale: string, ip: string, userId: string | null = null): Promise<IPhoneCodeSent> {
+  async send(purpose: PhoneCodePurpose, phone: string, kind: MessageKind, locale: string, ip: string, userId: string | null = null, options: IPhoneCodeOptions = {}): Promise<IPhoneCodeSent> {
     this.assertOpen(phone)
     await this.limitIp(`send:${ip}`, IP_SENDS)
 
-    const key = phone.slice(1)
+    const key = options.target ?? phone.slice(1)
     const now = new Date()
     const window = sendWindow(await this.codes.sendsFor(purpose, key, new Date(now.getTime() - HOUR_MS)), now)
 
@@ -95,11 +100,13 @@ export class PhoneCodeService {
     const code = test && this.testMode ? this.testMode.code : String(randomInt(0, 10 ** CODE_LENGTH)).padStart(CODE_LENGTH, '0')
 
     if (test) {
-      this.logger.log(`phone test mode: ${purpose} code stored for ${maskPhone(key)}, no SMS sent`)
+      this.logger.log(`phone test mode: ${purpose} code stored for ${maskPhone(phone.slice(1))}, no SMS sent`)
     }
     else {
       try {
-        await this.messenger.send({ channel: 'sms', to: phone, kind, subject: messageText(kind, locale).subject, text: smsText(kind, locale, { code }) })
+        const params = { ...options.params, code }
+
+        await this.messenger.send({ channel: 'sms', to: phone, kind, subject: messageText(kind, locale, params).subject, text: smsText(kind, locale, params) })
       }
       catch (error) {
         if (error instanceof DeliveryError) throw smsFailed()
@@ -112,11 +119,11 @@ export class PhoneCodeService {
     return { sent: true, resend_in: RESEND_AFTER_MS / 1000, length: CODE_LENGTH }
   }
 
-  async check(purpose: PhoneCodePurpose, phone: string, code: string, ip: string, userId: string | null = null): Promise<string> {
+  async check(purpose: PhoneCodePurpose, phone: string, code: string, ip: string, userId: string | null = null, target?: string): Promise<string> {
     this.assertOpen(phone)
     await this.limitIp(`verify:${ip}`, IP_VERIFIES)
 
-    const key = phone.slice(1)
+    const key = target ?? phone.slice(1)
     const stored = await this.codes.latestFor(purpose, key, userId)
     const state = codeState(stored)
 
@@ -134,6 +141,10 @@ export class PhoneCodeService {
 
   async consume(id: string): Promise<void> {
     if (!await this.codes.consumeById(id)) throw expired()
+  }
+
+  channelFor(phone: string): 'sms' | 'test' {
+    return this.isTestNumber(phone) ? 'test' : 'sms'
   }
 
   private isTestNumber(phone: string): boolean {

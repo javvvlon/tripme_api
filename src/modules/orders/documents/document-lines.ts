@@ -33,7 +33,7 @@ export interface IDocumentMoneyInput {
   currency?: string
 }
 
-const KIND_LABELS: Record<string, string> = {
+export const KIND_LABELS: Record<string, string> = {
   package: 'Турпакет',
   flight: 'Авиабилет',
   hotel: 'Отель',
@@ -43,7 +43,7 @@ const KIND_LABELS: Record<string, string> = {
   visa: 'Виза',
 }
 
-const INACTIVE = ['cancelled', 'rejected']
+export const INACTIVE = ['cancelled', 'rejected']
 
 const day = (value: string | null): string => {
   if (!value) return ''

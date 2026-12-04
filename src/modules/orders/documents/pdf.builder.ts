@@ -53,22 +53,22 @@ type IParty = IDocumentParty
 
 export const LEGAL_LINE = 'ООО «TRIPME» · ИНН 310886482 · Лицензия №158946'
 
-const NAVY = '#0B192C'
-const SLATE = '#334155'
-const MUTED = '#5B6B80'
-const SURFACE = '#F8F9FA'
-const BORDER = '#CBD5E1'
+export const NAVY = '#0B192C'
+export const SLATE = '#334155'
+export const MUTED = '#5B6B80'
+export const SURFACE = '#F8F9FA'
+export const BORDER = '#CBD5E1'
 const WHITE = '#FFFFFF'
 const LOGO_INK = '#0A0A0A'
 const LOGO_ACCENT = '#FF6B00'
 
-const MM = 72 / 25.4
-const MARGIN = 20 * MM
-const WIDTH = 595.28
+export const MM = 72 / 25.4
+export const MARGIN = 20 * MM
+export const WIDTH = 595.28
 const HEIGHT = 841.89
-const CONTENT = WIDTH - MARGIN * 2
-const FOOTER_TOP = HEIGHT - MARGIN - 32
-const LOGO_MM = 38
+export const CONTENT = WIDTH - MARGIN * 2
+export const FOOTER_TOP = HEIGHT - MARGIN - 32
+export const LOGO_MM = 38
 
 const CELL_Y = 4.5
 const CELL_X = 9
@@ -109,7 +109,7 @@ const localDay = (at: Date): string => {
   return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`
 }
 
-const day = (value: string | null): string => {
+export const day = (value: string | null): string => {
   if (!value) return '—'
 
   const [year, month, date] = value.split('-')
@@ -124,17 +124,17 @@ const TITLES: Record<DocumentFlavour, string> = {
   invoice: 'Счёт на оплату',
 }
 
-export function buildDocument(flavour: DocumentFlavour, data: IDocumentData): Promise<Buffer> {
+export interface IOpenDocument {
+  doc: PDFKit.PDFDocument
+  done: Promise<Buffer>
+}
+
+export function openDocument(title: string): IOpenDocument {
   const files = Object.entries(FONTS).map(([role, spec]) => [role, fontFile(spec)] as const)
 
-  if (files.some(([, file]) => !file)) {
-    return Promise.reject(new Error('The document font is missing — reinstall dependencies'))
-  }
+  if (files.some(([, file]) => !file)) throw new Error('The document font is missing — reinstall dependencies')
 
-  const doc = new PDFDocument({ size: 'A4', margin: MARGIN, info: {
-    Title: `${TITLES[flavour]} ${data.number}`,
-    Author: 'TRIPME',
-  } })
+  const doc = new PDFDocument({ size: 'A4', margin: MARGIN, info: { Title: title, Author: 'TRIPME' } })
 
   for (const [role, file] of files) doc.registerFont(role, file!)
 
@@ -145,6 +145,21 @@ export function buildDocument(flavour: DocumentFlavour, data: IDocumentData): Pr
     doc.on('end', () => resolve(Buffer.concat(chunks)))
     doc.on('error', reject)
   })
+
+  return { doc, done }
+}
+
+export function buildDocument(flavour: DocumentFlavour, data: IDocumentData): Promise<Buffer> {
+  let opened: IOpenDocument
+
+  try {
+    opened = openDocument(`${TITLES[flavour]} ${data.number}`)
+  }
+  catch (error) {
+    return Promise.reject(error)
+  }
+
+  const { doc, done } = opened
 
   header(doc, flavour, data)
   parties(doc, data)
@@ -159,7 +174,7 @@ export function buildDocument(flavour: DocumentFlavour, data: IDocumentData): Pr
   return done
 }
 
-function logo(doc: PDFKit.PDFDocument, x: number, y: number, width: number): number {
+export function logo(doc: PDFKit.PDFDocument, x: number, y: number, width: number): number {
   const scale = width / LOGO_WIDTH
 
   doc.save().translate(x, y).scale(scale)
@@ -213,7 +228,7 @@ function parties(doc: PDFKit.PDFDocument, data: IDocumentData): void {
   doc.y += 10
 }
 
-interface IFact {
+export interface IFact {
   label: string
   value: string
   detail?: string
@@ -419,7 +434,7 @@ function footer(doc: PDFKit.PDFDocument, flavour: DocumentFlavour): void {
     .text(note, MARGIN, FOOTER_TOP + 8, { width: CONTENT })
 }
 
-function heading(doc: PDFKit.PDFDocument, text: string, following = 22): void {
+export function heading(doc: PDFKit.PDFDocument, text: string, following = 22): void {
   ensure(doc, 18 + following)
 
   doc.fillColor(NAVY).font('heading').fontSize(12).text(text, MARGIN, doc.y + 2)
@@ -427,7 +442,7 @@ function heading(doc: PDFKit.PDFDocument, text: string, following = 22): void {
   doc.y += 5
 }
 
-function facts(doc: PDFKit.PDFDocument, rows: IFact[]): void {
+export function facts(doc: PDFKit.PDFDocument, rows: IFact[]): void {
   const labelWidth = 150
   const valueWidth = CONTENT - labelWidth - CELL_X * 2
 
@@ -461,11 +476,11 @@ function facts(doc: PDFKit.PDFDocument, rows: IFact[]): void {
   doc.y += 10
 }
 
-function hairline(doc: PDFKit.PDFDocument, y: number): void {
+export function hairline(doc: PDFKit.PDFDocument, y: number): void {
   doc.moveTo(MARGIN, y).lineTo(WIDTH - MARGIN, y).lineWidth(0.5).strokeColor(BORDER).stroke()
 }
 
-function ensure(doc: PDFKit.PDFDocument, height: number): boolean {
+export function ensure(doc: PDFKit.PDFDocument, height: number): boolean {
   if (doc.y + height <= FOOTER_TOP - 12) return false
 
   doc.addPage()

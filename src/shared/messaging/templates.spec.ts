@@ -26,7 +26,7 @@ describe('messages', () => {
   })
 
   it('speaks as TripMe: no suppliers, no exclamations, no emoji, at most one dash', () => {
-    const kinds: MessageKind[] = ['email_code', 'phone_code', 'login_code', 'delete_code', 'reset_code', 'order_confirmed', 'order_issued', 'order_cancelled', 'payment_received', 'service_issued', 'esim_ready', 'new_message']
+    const kinds: MessageKind[] = ['email_code', 'phone_code', 'login_code', 'delete_code', 'sign_code', 'reset_code', 'order_confirmed', 'sign_request', 'order_issued', 'order_cancelled', 'payment_received', 'service_issued', 'esim_ready', 'new_message']
     const params = { code: '123456', ref: 'ORD-2026-1002', link: 'https://tripme.uz/x', amount: '500 000 сум', service: 'Страховка', number: '7' }
 
     for (const locale of ['ru', 'uz', 'en']) {

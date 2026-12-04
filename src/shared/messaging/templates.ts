@@ -6,8 +6,10 @@ export type MessageKind =
   | 'phone_code'
   | 'login_code'
   | 'delete_code'
+  | 'sign_code'
   | 'reset_code'
   | 'order_confirmed'
+  | 'sign_request'
   | 'order_issued'
   | 'order_cancelled'
   | 'payment_received'
@@ -25,8 +27,10 @@ const TEXTS: Record<Locale, Record<MessageKind, [string, string]>> = {
     phone_code: ['Код TripMe', 'Код для подтверждения номера телефона в аккаунте TripMe: {code}'],
     login_code: ['Код TripMe', 'Код для входа в приложение TripMe: {code}. Никому его не сообщайте.'],
     delete_code: ['Код TripMe', 'Код для удаления аккаунта в приложении TripMe: {code}'],
+    sign_code: ['Код для подписи заказа {ref}', 'Код: {code}. Подтверждаю договор {ref} на сумму {amount} сум и условия отмены. TripMe'],
     reset_code: ['Сброс пароля TripMe', 'Код для нового пароля: {code}. Если вы не запрашивали смену пароля, ничего делать не нужно.'],
     order_confirmed: ['Заказ {ref} подтверждён', 'Бронь по заказу {ref} подтверждена. Подробности: {link}'],
+    sign_request: ['Заказ {ref} ждёт подписи', 'Заказ {ref} готов к подписи. Проверьте детали и подпишите договор кодом из SMS: {link}'],
     order_issued: ['Документы по заказу {ref} готовы', 'Документы для поездки по заказу {ref} готовы: {link}'],
     order_cancelled: ['Заказ {ref} отменён', 'Заказ {ref} отменён. Если у вас есть вопросы, свяжитесь с менеджером.'],
     payment_received: ['Оплата по заказу {ref} получена', 'Оплата {amount} по заказу {ref} получена.'],
@@ -39,8 +43,10 @@ const TEXTS: Record<Locale, Record<MessageKind, [string, string]>> = {
     phone_code: ['TripMe kodi', 'TripMe akkauntida telefon raqamini tasdiqlash kodi: {code}'],
     login_code: ['TripMe kodi', 'TripMe ilovasiga kirish kodi: {code}. Uni hech kimga bermang.'],
     delete_code: ['TripMe kodi', 'TripMe ilovasida akkauntni o\'chirish kodi: {code}'],
+    sign_code: ['{ref} buyurtmasini imzolash kodi', 'Kod: {code}. {ref} shartnomasini {amount} so\'m summaga va bekor qilish shartlarini tasdiqlayman. TripMe'],
     reset_code: ['TripMe parolini tiklash', 'Yangi parol uchun kod: {code}. Agar parolni o\'zgartirishni so\'ramagan bo\'lsangiz, hech narsa qilish shart emas.'],
     order_confirmed: ['{ref} buyurtma tasdiqlandi', '{ref} buyurtma bo\'yicha bron tasdiqlandi. Batafsil: {link}'],
+    sign_request: ['{ref} buyurtmasi imzoni kutmoqda', '{ref} buyurtmasi imzolashga tayyor. Tafsilotlarni tekshiring va shartnomani SMS-kod bilan imzolang: {link}'],
     order_issued: ['{ref} buyurtma hujjatlari tayyor', '{ref} buyurtma bo\'yicha sayohat hujjatlari tayyor: {link}'],
     order_cancelled: ['{ref} buyurtma bekor qilindi', '{ref} buyurtma bekor qilindi. Savollaringiz bo\'lsa, menejer bilan bog\'laning.'],
     payment_received: ['{ref} buyurtma to\'lovi qabul qilindi', '{ref} buyurtma bo\'yicha {amount} to\'lov qabul qilindi.'],
@@ -53,8 +59,10 @@ const TEXTS: Record<Locale, Record<MessageKind, [string, string]>> = {
     phone_code: ['TripMe code', 'Your code to confirm your phone number in your TripMe account: {code}'],
     login_code: ['TripMe code', 'Your code to sign in to the TripMe app: {code}. Do not share it with anyone.'],
     delete_code: ['TripMe code', 'Your code to delete your account in the TripMe app: {code}'],
+    sign_code: ['Code to sign order {ref}', 'Code: {code}. I accept contract {ref} for {amount} sum and its cancellation terms. TripMe'],
     reset_code: ['TripMe password reset', 'Your code for a new password: {code}. If this was not you, ignore this message.'],
     order_confirmed: ['Order {ref} confirmed', 'Your booking for order {ref} is confirmed. Details: {link}'],
+    sign_request: ['Order {ref} is waiting for your signature', 'Order {ref} is ready to sign. Check the details and sign the contract with an SMS code: {link}'],
     order_issued: ['Documents for order {ref} are ready', 'Your travel documents for order {ref} are ready: {link}'],
     order_cancelled: ['Order {ref} cancelled', 'Order {ref} was cancelled. If you have any questions, contact your manager.'],
     payment_received: ['Payment for order {ref} received', 'Payment of {amount} for order {ref} received.'],
@@ -65,9 +73,18 @@ const TEXTS: Record<Locale, Record<MessageKind, [string, string]>> = {
 }
 
 const SMS_TEXTS: Record<Locale, Partial<Record<MessageKind, string>>> = {
-  ru: { reset_code: 'Код для смены пароля TripMe: {code}. Никому его не сообщайте.' },
-  uz: { reset_code: 'TripMe parolini o\'zgartirish kodi: {code}. Uni hech kimga bermang.' },
-  en: { reset_code: 'Your TripMe password reset code: {code}. Do not share it with anyone.' },
+  ru: {
+    reset_code: 'Код для смены пароля TripMe: {code}. Никому его не сообщайте.',
+    sign_code: 'Kod: {code}. Podtverzhdayu dogovor {ref} na summu {amount} sum i usloviya otmeny (FPR). TripMe',
+  },
+  uz: {
+    reset_code: 'TripMe parolini o\'zgartirish kodi: {code}. Uni hech kimga bermang.',
+    sign_code: 'Kod: {code}. {ref} shartnomasini {amount} so\'m summaga va bekor qilish shartlarini (FPR) tasdiqlayman. TripMe',
+  },
+  en: {
+    reset_code: 'Your TripMe password reset code: {code}. Do not share it with anyone.',
+    sign_code: 'Code: {code}. I accept contract {ref} for {amount} sum and its cancellation terms (FPR). TripMe',
+  },
 }
 
 const fill = (template: string, params: Params): string =>

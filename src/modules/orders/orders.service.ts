@@ -208,6 +208,7 @@ export type OrderEvent =
   | { type: 'status', orderId: string, to: string }
   | { type: 'issued', orderId: string, itemId: string }
   | { type: 'payment', orderId: string, amountUzs: number }
+  | { type: 'signature', orderId: string }
 
 export interface IOrderQuery {
   q?: string
@@ -249,6 +250,28 @@ export class OrdersService {
 
   registerMoney(reader: (orders: IOrderMoneyInput[]) => Promise<Map<string, IOrderMoney>>): void {
     this.paymentsOf = reader
+  }
+
+  private signatureCheck: ((orderId: string) => Promise<void>) | null = null
+
+  registerSignatureCheck(check: (orderId: string) => Promise<void>): void {
+    this.signatureCheck = check
+  }
+
+  async recheckSignature(orderId: string): Promise<void> {
+    await this.signatureCheck?.(orderId)
+  }
+
+  async signingMoney(orderId: string): Promise<{ totalUzs: number, depositUzs: number }> {
+    const order = await this.orders.findOne({ where: { id: orderId } })
+
+    if (!order) throw new NotFoundException('Order not found')
+
+    const items = await this.itemsService.byOrder([orderId])
+    const money = (await this.moneyOf([order], items)).get(orderId)
+    const total = money?.totalUzs ?? documentMoneyOf(items.get(orderId) ?? []).totalUzs
+
+    return { totalUzs: total, depositUzs: money?.depositUzs ?? 0 }
   }
 
   private documentGuard: ((documentId: string) => Promise<void>) | null = null
@@ -316,6 +339,8 @@ export class OrdersService {
   }
 
   async advance(orderId: string, actorId: string | null): Promise<boolean> {
+    await this.recheckSignature(orderId)
+
     const order = await this.orders.findOne({ where: { id: orderId } })
 
     if (!order) return false
@@ -420,6 +445,8 @@ export class OrdersService {
       return found
     })
 
+    await this.recheckSignature(orderId)
+
     return (await this.payloads([order]))[0]!
   }
 
@@ -469,6 +496,7 @@ export class OrdersService {
     order.updatedAt = new Date()
 
     await this.orders.save(order)
+    await this.recheckSignature(orderId)
   }
 
   async setBalanceDue(orderId: string, date: unknown, viewer: IViewer): Promise<void> {
@@ -482,6 +510,7 @@ export class OrdersService {
     order.updatedAt = new Date()
 
     await this.orders.save(order)
+    await this.recheckSignature(orderId)
   }
 
   async forLead(leadId: string, viewer: IViewer): Promise<IOrderPayload[]> {
@@ -652,6 +681,7 @@ export class OrdersService {
 
   async patch(id: string, input: IOrderPatchInput, viewer: IViewer): Promise<IOrderPayload> {
     await this.visible(id, viewer)
+    await this.recheckSignature(id)
 
     const actorId = viewer.id
 
@@ -729,6 +759,8 @@ export class OrdersService {
     })
 
     if (saved.movedTo) this.emit({ type: 'status', orderId: id, to: saved.movedTo })
+
+    await this.recheckSignature(id)
 
     const passportTouched = input.passport_expires_at !== undefined || input.passport_id !== undefined
 

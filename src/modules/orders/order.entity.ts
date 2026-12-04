@@ -124,6 +124,9 @@ export class OrderEntity {
   @Column({ type: 'text', default: '' })
   note!: string
 
+  @Column({ name: 'cancellation_terms', type: 'text', default: '' })
+  cancellationTerms!: string
+
   @Column({ name: 'deposit_percent', type: 'int', nullable: true })
   depositPercent!: number | null
 

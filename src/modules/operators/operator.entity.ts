@@ -46,6 +46,9 @@ export class OperatorEntity {
   @Column({ type: 'text', default: '' })
   note!: string
 
+  @Column({ name: 'cancellation_terms', type: 'text', default: '' })
+  cancellationTerms!: string
+
   @Column({ type: 'text', default: '' })
   tin!: string
 

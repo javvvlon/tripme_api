@@ -56,6 +56,22 @@ describe('message parts', () => {
   })
 })
 
+describe('signing code', () => {
+  it('names the order and the sum in one Latin part in every language', () => {
+    const params = { code: '482910', ref: 'ORD-2026-0341', amount: '11 978 000' }
+
+    expect(smsText('sign_code', 'ru', params)).toBe('Kod: 482910. Podtverzhdayu dogovor ORD-2026-0341 na summu 11 978 000 sum i usloviya otmeny (FPR). TripMe')
+
+    for (const locale of ['ru', 'uz', 'en']) {
+      const text = smsText('sign_code', locale, params)
+
+      expect(text, locale).toContain('ORD-2026-0341')
+      expect(text, locale).toContain('11 978 000')
+      expect(smsParts(text), `${locale}: ${text}`).toBe(1)
+    }
+  })
+})
+
 describe('delivery callback', () => {
   it('maps Eskiz statuses to plain words', () => {
     expect(deliveryStatus('DELIVRD')).toBe('delivered')

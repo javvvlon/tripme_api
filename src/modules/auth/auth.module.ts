@@ -50,6 +50,6 @@ import { RolesGuard } from './guards/roles.guard'
     OptionalAuthGuard,
     RolesGuard,
   ],
-  exports: [AuthGuard, OptionalAuthGuard, RolesGuard, TokenService, UserRepository, PasswordService, VerificationService, SessionRepository, AuthService],
+  exports: [AuthGuard, OptionalAuthGuard, RolesGuard, TokenService, UserRepository, PasswordService, VerificationService, SessionRepository, AuthService, PhoneCodeService],
 })
 export class AuthModule {}

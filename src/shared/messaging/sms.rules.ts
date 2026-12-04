@@ -4,7 +4,7 @@ import { phoneKey } from '~/shared/helpers/phone'
 /**
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
  */
-export const CODE_SMS_KINDS = ['login_code', 'delete_code', 'phone_code', 'reset_code']
+export const CODE_SMS_KINDS = ['login_code', 'delete_code', 'phone_code', 'reset_code', 'sign_code']
 
 export const smsNotificationsOn = (env: NodeJS.ProcessEnv = process.env): boolean => env.SMS_NOTIFICATIONS?.trim() === '1'
 

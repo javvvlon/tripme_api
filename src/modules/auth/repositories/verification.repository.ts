@@ -4,9 +4,9 @@ import { DataSource, IsNull, MoreThan, Repository } from 'typeorm'
 import { VerificationCodeEntity } from '~/modules/auth/entities'
 import { MAX_ATTEMPTS, hashCode } from '~/modules/auth/rules/phone-login.rules'
 
-export type CodePurpose = 'email' | 'phone' | 'reset' | 'login' | 'delete_account'
+export type CodePurpose = 'email' | 'phone' | 'reset' | 'login' | 'delete_account' | 'sign'
 
-export type PhoneCodePurpose = Extract<CodePurpose, 'login' | 'delete_account'>
+export type PhoneCodePurpose = Extract<CodePurpose, 'login' | 'delete_account' | 'sign'>
 
 export interface IPhoneCode {
   id: string

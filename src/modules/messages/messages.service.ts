@@ -20,7 +20,7 @@ import { LeadsService } from '~/modules/leads/leads.service'
 import { LEAD_PREFIX, ORDER_PREFIX, reference } from '~/shared/helpers/reference'
 import { MessagesHub } from './messages.hub'
 import { OperatorEntity } from '~/modules/operators/operator.entity'
-import { findSupplierMention } from '~/shared/helpers/brand'
+import { findSupplierMention, operatorTermsOf } from '~/shared/helpers/brand'
 
 export interface IMessagePayload {
   id: string
@@ -138,11 +138,7 @@ export class MessagesService {
   private async operatorTerms(): Promise<string[]> {
     if (this.terms && Date.now() - this.terms.at < OPERATOR_TERMS_TTL_MS) return this.terms.list
 
-    const rows = await this.operators.find({ select: { slug: true, name: true, tin: true } })
-    const list = [...new Set(rows
-      .flatMap(row => [row.name, row.name.replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2'), row.slug, row.tin])
-      .map(value => (value ?? '').trim())
-      .filter(value => value.length >= 3))]
+    const list = operatorTermsOf(await this.operators.find({ select: { slug: true, name: true, tin: true } }))
 
     this.terms = { at: Date.now(), list }
 

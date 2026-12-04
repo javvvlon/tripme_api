@@ -18,6 +18,7 @@ export interface IOperatorPayload {
   has_api_key: boolean
   has_api_secret: boolean
   note: string
+  cancellation_terms: string
   tin: string
   position: number
   updated_at: string
@@ -35,6 +36,7 @@ export interface IOperatorPatch {
   api_key?: string
   api_secret?: string
   note?: string
+  cancellation_terms?: string
   tin?: string
   contract_rates?: Record<string, unknown>
 }
@@ -104,6 +106,7 @@ export class OperatorsService {
     if (input.api_base_url !== undefined) operator.apiBaseUrl = text(input.api_base_url, 500)
     if (input.api_login !== undefined) operator.apiLogin = text(input.api_login, 200)
     if (input.note !== undefined) operator.note = text(input.note, 2000)
+    if (input.cancellation_terms !== undefined) operator.cancellationTerms = text(input.cancellation_terms, 4000)
 
     if (input.tin !== undefined) {
       const tin = text(input.tin, 20).replace(/\s/g, '')
@@ -167,6 +170,7 @@ export class OperatorsService {
       has_api_key: Boolean(row.apiKey),
       has_api_secret: Boolean(row.apiSecret),
       note: row.note,
+      cancellation_terms: row.cancellationTerms ?? '',
       tin: row.tin,
       position: row.position,
       updated_at: row.updatedAt.toISOString(),

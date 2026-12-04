@@ -55,6 +55,11 @@ export class NotificationsService {
 
     if (event.type === 'status') kind = statusMessage(event.to)
 
+    if (event.type === 'signature') {
+      kind = 'sign_request'
+      params.link = account ? `${siteUrl()}/${locale}/account/orders/${order.id}/sign` : params.link
+    }
+
     if (event.type === 'payment') {
       kind = 'payment_received'
       params.amount = sumText(event.amountUzs)

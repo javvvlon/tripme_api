@@ -1,5 +1,5 @@
 import {
-  BadRequestException,
+  BadRequestException, ForbiddenException,
   Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query,
   UploadedFile, UseGuards, UseInterceptors,
 } from '@nestjs/common'
@@ -18,6 +18,7 @@ import type { DocumentFlavour } from './documents/pdf.builder'
 import type { IOrderCreateInput, IOrderPatchInput } from './orders.service'
 import type { IOrderItemInput } from './items/item-rules'
 import { viewerOf } from '~/modules/leads/lead.access'
+import { paperContractAllowed } from '~/modules/signing/signing.rules'
 import { pageRequest } from '~/shared/helpers/pagination'
 
 /**
@@ -81,6 +82,8 @@ export class OrdersController {
     if (!file) throw new BadRequestException('No file was sent')
 
     const viewer = viewerOf(claims)
+
+    if (!paperContractAllowed(viewer.role)) throw new ForbiddenException({ statusCode: 403, code: 'sign_online', message: 'Contracts are signed online with an SMS code; only an admin can upload a paper one' })
 
     await this.orders.assertVisible(id, viewer)
 

@@ -29,6 +29,7 @@ import { RevalidationModule } from '~/shared/revalidation/revalidation.module'
 import { HealthModule } from '~/shared/health/health.module'
 import { MessagingModule } from '~/shared/messaging/messaging.module'
 import { CacheModule } from '~/shared/cache/cache.module'
+import { SigningModule } from '~/modules/signing/signing.module'
 
 /**
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
@@ -60,6 +61,7 @@ import { CacheModule } from '~/shared/cache/cache.module'
     OperatorsModule,
     UzumModule,
     AccountModule,
+    SigningModule,
     PointsModule,
     AnalyticsModule,
     TasksModule,

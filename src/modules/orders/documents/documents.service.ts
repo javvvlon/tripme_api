@@ -156,12 +156,7 @@ export class DocumentsService {
     const kind = flavour === 'offer' ? DocumentKind.Offer : DocumentKind.Invoice
     const name = `${flavour === 'offer' ? 'КП' : 'Счёт'}-${order.orderNo}.pdf`
 
-    const stored = await this.storage.uploadPrivate({
-      buffer: pdf,
-      mimetype: 'application/pdf',
-      originalname: name,
-      size: pdf.length,
-    }, DOCUMENTS_FOLDER, { allowed: ['application/pdf'], maxBytes: MAX_ATTACHMENT_BYTES })
+    const stored = await this.uploadPdf(name, pdf)
 
     const saved = await this.documents.save(this.documents.create({
       orderId,
@@ -176,6 +171,15 @@ export class DocumentsService {
     if (flavour === 'offer') await this.followOffer(lead, actorId)
 
     return toDocumentPayload(saved)
+  }
+
+  async uploadPdf(name: string, pdf: Buffer): Promise<{ path: string }> {
+    return this.storage.uploadPrivate({
+      buffer: pdf,
+      mimetype: 'application/pdf',
+      originalname: name,
+      size: pdf.length,
+    }, DOCUMENTS_FOLDER, { allowed: ['application/pdf'], maxBytes: MAX_ATTACHMENT_BYTES })
   }
 
   async orderIdOf(id: string): Promise<string> {
