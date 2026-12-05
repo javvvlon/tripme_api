@@ -99,6 +99,8 @@ import { MediaSubfolders1755900066000 } from './migrations/1755900066000-MediaSu
 import { WebPush1755900067000 } from './migrations/1755900067000-WebPush'
 import { OperatorRateHistory1755900068000 } from './migrations/1755900068000-OperatorRateHistory'
 import { OrderSigning1755900069000 } from './migrations/1755900069000-OrderSigning'
+import { Hotels1755900070000 } from './migrations/1755900070000-Hotels'
+import { HotelEntity, HotelEventEntity, SupplierHotelEntity } from '~/modules/hotels/hotel.entities'
 import { LegalVersionEntity, OrderSignatureEntity, OrderTravellerEntity, SigningEventEntity } from '~/modules/signing/signing.entities'
 import { PushDeviceEntity, PushReminderEntity, PushSendEntity } from '~/modules/push/push.entities'
 import { SmsMessageEntity } from '~/shared/messaging/sms-message.entity'
@@ -135,6 +137,7 @@ export const databaseOptions = (): DataSourceOptions => {
       SmsMessageEntity,
       PushDeviceEntity, PushSendEntity, PushReminderEntity,
       OrderTravellerEntity, OrderSignatureEntity, SigningEventEntity, LegalVersionEntity,
+      HotelEntity, SupplierHotelEntity, HotelEventEntity,
     ],
     migrations: [
       Auth1755900000000, Content1755900001000, ItemBadges1755900002000, Banner1755900003000,
@@ -165,7 +168,7 @@ export const databaseOptions = (): DataSourceOptions => {
       LeadOwnership1755900029000,
       OrderItems1755900030000,
       Payments1755900031000,
-      ConfirmationRule1755900032000, EsimPurchases1755900033000, LeadCustomerLink1755900034000, Archive1755900035000, ClientAccount1755900036000, Messages1755900037000, PaymentRates1755900038000, LeadTrips1755900039000, LeadParty1755900040000, MessageQuotes1755900041000, FlykhivaOperator1755900042000, StaffArchive1755900043000, ContentItemIcon1755900044000, SamoOperators1755900045000, KazunionOperator1755900046000, ReviewFields1755900047000, MarketingSelections1755900048000, MarketingStudio1755900049000, MarketingTemplates1755900050000, MarketingIntake1755900051000, MarketingOwnOffers1755900052000, OperatorDomains1755900053000, LeadAutoStatuses1755900054000, Tasks1755900055000, Notes1755900056000, UzumPayments1755900058000, OrderBalanceDue1755900059000, PhoneLogin1755900060000, SmsMessages1755900061000, TaskParents1755900063000, OperatorItour1755900064000, PushDevices1755900065000, MediaSubfolders1755900066000, WebPush1755900067000, OperatorRateHistory1755900068000, OrderSigning1755900069000,
+      ConfirmationRule1755900032000, EsimPurchases1755900033000, LeadCustomerLink1755900034000, Archive1755900035000, ClientAccount1755900036000, Messages1755900037000, PaymentRates1755900038000, LeadTrips1755900039000, LeadParty1755900040000, MessageQuotes1755900041000, FlykhivaOperator1755900042000, StaffArchive1755900043000, ContentItemIcon1755900044000, SamoOperators1755900045000, KazunionOperator1755900046000, ReviewFields1755900047000, MarketingSelections1755900048000, MarketingStudio1755900049000, MarketingTemplates1755900050000, MarketingIntake1755900051000, MarketingOwnOffers1755900052000, OperatorDomains1755900053000, LeadAutoStatuses1755900054000, Tasks1755900055000, Notes1755900056000, UzumPayments1755900058000, OrderBalanceDue1755900059000, PhoneLogin1755900060000, SmsMessages1755900061000, TaskParents1755900063000, OperatorItour1755900064000, PushDevices1755900065000, MediaSubfolders1755900066000, WebPush1755900067000, OperatorRateHistory1755900068000, OrderSigning1755900069000, Hotels1755900070000,
     ],
     synchronize: false,
     migrationsRun: false,

@@ -1,5 +1,6 @@
 import { Availability } from './contracts/search'
 import { hotelKey } from './hotel-key'
+import { briefFor } from '~/modules/hotels/hotel-directory'
 import type { IOffer } from './models/Offer'
 
 /**
@@ -78,7 +79,7 @@ export function hotelsOf(offers: IOffer[], limit = ROUTE_HOTELS): IOffer[] {
   const seen = new Set<string>()
 
   return [...offers].sort((a, b) => priceOf(a) - priceOf(b)).filter((offer) => {
-    const key = hotelKey(offer.hotelName) || offer.hotelName
+    const key = briefFor(offer.supplier?.id, offer.hotelSupplierCode)?.id ?? (hotelKey(offer.hotelName) || offer.hotelName)
 
     if (seen.has(key)) return false
 

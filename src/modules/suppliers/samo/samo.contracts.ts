@@ -17,6 +17,8 @@ export interface SamoRow {
   meal: string
   room: string
   htplace: string
+  hotelLat: string
+  hotelLng: string
 
   hotelName: string
   hotelUrl: string

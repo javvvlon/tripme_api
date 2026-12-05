@@ -84,6 +84,8 @@ export function parseSamoRows(payload: string): SamoRow[] {
       meal: attr('data-meal'),
       room: attr('data-room'),
       htplace: attr('data-htplace'),
+      hotelLat: attr('data-hotel-lat'),
+      hotelLng: attr('data-hotel-lng'),
 
       hotelName,
       hotelUrl,

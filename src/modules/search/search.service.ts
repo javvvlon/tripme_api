@@ -25,6 +25,7 @@ import { EMPTY_DETAILS, presentDetails } from './offer-details'
 import type { IClientOfferDetails, ISupplierOfferDetails } from './contracts/details'
 import { toCriteria } from './search.query'
 import type { SearchQueryDto } from './search.query'
+import { SupplierHotelsService } from '~/modules/hotels/supplier-hotels.service'
 
 export interface IHotelSuggestion {
   key: string
@@ -80,6 +81,7 @@ export class SearchService {
     private readonly operators: OperatorsService,
     private readonly cache: CacheService,
     private readonly rates: RatesService,
+    private readonly supplierHotels: SupplierHotelsService,
   ) {}
 
   private async withCbuUzs(offers: Offer[]): Promise<Offer[]> {
@@ -165,6 +167,7 @@ export class SearchService {
         const raw = offers.map(offer => offer.payload())
 
         void this.cache.setJson(key, { offers: raw, hasMore: result.hasMore, at: checkedAt }, SEARCH_CACHE_TTL_MS)
+        this.supplierHotels.record(criteria, offers, false)
       }
 
       return {
@@ -255,6 +258,8 @@ export class SearchService {
           const run = await this.runSupplier(supplier, criteria, 1, abort.signal)
 
           if (abort.signal.aborted) return
+
+          this.supplierHotels.record(criteria, run.offers, true)
 
           const offers = withKnownStars(run.offers, known)
           const local = this.applyLocalFilters(offers, criteria)

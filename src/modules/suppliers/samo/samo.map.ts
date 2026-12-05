@@ -59,6 +59,17 @@ export function toFormDate(value: string): string {
     : value
 }
 
+export function geoOf(lat: string | undefined, lng: string | undefined): { lat: number, lng: number } | null {
+  const y = Number(lat)
+  const x = Number(lng)
+
+  if (!lat || !lng || !Number.isFinite(y) || !Number.isFinite(x)) return null
+  if (y === 0 && x === 0) return null
+  if (Math.abs(y) > 90 || Math.abs(x) > 180) return null
+
+  return { lat: y, lng: x }
+}
+
 function productOf(row: SamoRow, criteria: SearchCriteria): Pick<IOffer, 'product' | 'flightIncluded'> {
   if (!isProductMode(criteria.mode)) return {}
 
@@ -92,6 +103,7 @@ export function mapSamoRow(
     hotelSupplierCode: row.hotel,
     hotelSlug: row.hotelSlug || null,
     hotelUrl: row.hotelUrl || null,
+    hotelGeo: geoOf(row.hotelLat, row.hotelLng),
     bookingUrl: buildBookingUrl(row, baseUrl, criteria.adults, criteria.childrenAges),
     district: row.district || null,
 

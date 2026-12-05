@@ -22,7 +22,7 @@ const criteria = (over: Partial<SearchCriteria> = {}): SearchCriteria => ({
 })
 
 const serviceSelling = (days: string[]) => {
-  const service = new SearchService([], { enabledSlugs: async () => [] } as never, new CacheService(), { current: async () => ({ rates: {} }) } as never)
+  const service = new SearchService([], { enabledSlugs: async () => [] } as never, new CacheService(), { current: async () => ({ rates: {} }) } as never, { record: () => undefined } as never)
   const asked: Array<{ from: string, to: string }> = []
 
   vi.spyOn(service, 'fetchPage').mockImplementation(async (want) => {

@@ -4,7 +4,7 @@ import { DataSource } from 'typeorm'
 /**
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
  */
-export type MediaUseKind = 'post' | 'list' | 'section' | 'banner'
+export type MediaUseKind = 'post' | 'list' | 'section' | 'banner' | 'hotel'
 
 export interface IMediaUse {
   kind: MediaUseKind
@@ -44,6 +44,11 @@ const SOURCES: Array<{ kind: MediaUseKind, sql: string }> = [
     sql: `select b.id, null as label, b.page, string_agg(coalesce(t.image_url, ''), ' ') as text
           from content_banners b join content_banner_translations t on t.banner_id = b.id
           group by b.id, b.page`,
+  },
+  {
+    kind: 'hotel',
+    sql: `select h.id, h.name as label, null as page, h.photos::text as text
+          from hotels h where h.archived_at is null`,
   },
 ]
 

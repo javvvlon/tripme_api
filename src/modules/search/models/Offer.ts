@@ -7,6 +7,8 @@ import { hotelKey } from '../hotel-key'
 import { isSupplierPromo } from '../hot'
 import { resortLabel } from '../resorts'
 import type { ISupplierKey } from '../contracts/details'
+import type { IHotelBrief } from '~/modules/hotels/hotel.contracts'
+import { briefFor } from '~/modules/hotels/hotel-directory'
 
 /**
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
@@ -21,6 +23,7 @@ export interface IOffer {
   hotelSupplierCode: string
   hotelSlug: string | null
   hotelUrl: string | null
+  hotelGeo?: { lat: number, lng: number } | null
 
   bookingUrl: string | null
   district: string | null
@@ -89,11 +92,15 @@ export class Offer extends Model<IOffer> {
     return isSupplierPromo({ programme: this.get('programme'), fare: this.get('fare'), oldPrice: this.get('oldPrice'), price: this.get('price')?.source?.amount ?? 0 })
   }
 
-  public override toObject(): IOffer & { mealPlan: MealPlan | null, hotelKey: string, hot: boolean } {
-    const district = this.get('district')
-    const { supplierKey: _key, ...visible } = super.toObject()
+  public hotel(): IHotelBrief | null {
+    return briefFor(this.get('supplier')?.id, this.get('hotelSupplierCode'))
+  }
 
-    return { ...visible, district: district ? resortLabel(district) : district, mealPlan: this.resolveMealPlan(), hotelKey: hotelKey(this.get('hotelName')), hot: this.isHot() }
+  public override toObject(): IOffer & { mealPlan: MealPlan | null, hotelKey: string, hot: boolean, hotel: IHotelBrief | null } {
+    const district = this.get('district')
+    const { supplierKey: _key, hotelGeo: _geo, ...visible } = super.toObject()
+
+    return { ...visible, district: district ? resortLabel(district) : district, mealPlan: this.resolveMealPlan(), hotelKey: hotelKey(this.get('hotelName')), hot: this.isHot(), hotel: this.hotel() }
   }
 
   public dedupeKey(): string {
