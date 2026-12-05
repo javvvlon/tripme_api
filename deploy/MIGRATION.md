@@ -102,7 +102,7 @@ cd /opt/tripme && nano .env      # bootstrap created it from .env.server.example
 **Rehearsal-only settings.** Nothing may leave the VPS on behalf of users yet:
 
 - `ORDER_CLOCK=off`.
-- Leave empty: `ESKIZ_EMAIL`/`ESKIZ_PASSWORD`, `TELEGRAM_*`, `UZUM_ENABLED=0` with no keys, `PAYME_*` and `CLICK_*`.
+- Leave empty: `ESKIZ_EMAIL`/`ESKIZ_PASSWORD`, `TELEGRAM_*`, `UZUM_ENABLED=0` with no keys and `CLICK_*`.
 
 Then set up backups, as root:
 
@@ -209,7 +209,7 @@ Pick a quiet hour. Before starting, check that the `api` record's TTL is 60.
    ```
 3. **Production settings in `.env`:**
    - Delete the `ORDER_CLOCK=off` line.
-   - Fill `ESKIZ_*`, `TELEGRAM_*`, `UZUM_*`, `PAYME_*` and `CLICK_*` from Railway.
+   - Fill `ESKIZ_*`, `TELEGRAM_*`, `UZUM_*` and `CLICK_*` from Railway.
    - Set `API_HOSTS=api.tripme.uz, api-new.tripme.uz`.
 4. **Start the API:**
    ```bash

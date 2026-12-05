@@ -21,7 +21,6 @@ interface IPushCopy {
   client_message: IPushAlert
   balance_title: string
   balance_titles: Record<ReminderDays, string>
-  balance_amount: string
   balance_plain: string
   trip_place: string
   trip_ref: string
@@ -42,7 +41,6 @@ export const PUSH_COPY: Record<PushLocale, IPushCopy> = {
       3: 'Срок оплаты остатка через 3 дня',
       1: 'Срок оплаты остатка завтра',
     },
-    balance_amount: 'Остаток {amount} нужно оплатить до {date}.',
     balance_plain: 'Остаток нужно оплатить до {date}.',
     trip_place: 'Поездка: {place}.',
     trip_ref: 'Поездка по заказу {ref}.',
@@ -61,7 +59,6 @@ export const PUSH_COPY: Record<PushLocale, IPushCopy> = {
       3: 'Qoldiqni to‘lashga 3 kun qoldi',
       1: 'Qoldiqni to‘lash muddati ertaga',
     },
-    balance_amount: '{amount} qoldiqni {date}gacha to‘lash kerak.',
     balance_plain: 'Qoldiqni {date}gacha to‘lash kerak.',
     trip_place: 'Sayohat: {place}.',
     trip_ref: '{ref} buyurtma bo‘yicha sayohat.',
@@ -80,7 +77,6 @@ export const PUSH_COPY: Record<PushLocale, IPushCopy> = {
       3: 'Balance due in 3 days',
       1: 'Balance due tomorrow',
     },
-    balance_amount: 'Please pay the balance of {amount} by {date}.',
     balance_plain: 'Please pay the balance by {date}.',
     trip_place: 'Trip: {place}.',
     trip_ref: 'Trip on order {ref}.',
@@ -123,9 +119,8 @@ export function pushText(kind: PushKind, locale: PushLocale, params: IPushParams
 
   const place = params.place?.trim().slice(0, 60) ?? ''
   const subject = place && placeFits(place, locale) ? fill(copy.trip_place, { place }) : ref ? fill(copy.trip_ref, { ref }) : ''
-  const amount = params.amountUzs && params.amountUzs > 0 ? amountText(params.amountUzs, locale) : ''
   const date = params.due ? dateText(params.due, locale) : ''
-  const sentence = date ? fill(amount ? copy.balance_amount : copy.balance_plain, { amount, date }) : ''
+  const sentence = date ? fill(copy.balance_plain, { date }) : ''
 
   return {
     title: params.days ? copy.balance_titles[params.days] : copy.balance_title,

@@ -9,7 +9,7 @@ import {
   ContentListEntity,
   ContentSectionEntity,
 } from './entities'
-import { BLOCK_RULES, isBadgeType, isFeatureIcon, isSectionKind, ratingOf, normaliseAnchor, sectionProblem, sectionSettings } from './content.blocks'
+import { BLOCK_RULES, anchorFor, isBadgeType, isFeatureIcon, isSectionKind, ratingOf, sectionProblem, sectionSettings } from './content.blocks'
 import type { ContentPage, ListKind, SectionKind, SectionSource } from './content.blocks'
 
 /**
@@ -340,7 +340,7 @@ export class ContentAdminService {
           kind: section.kind,
           source: section.source,
           link: rule.link ? blank(section.link) : null,
-          anchor: normaliseAnchor(section.anchor),
+          anchor: anchorFor(section.kind, section.anchor),
           settings: sectionSettings(section.kind, section.settings) as Record<string, unknown>,
           postIds: postIdsFor(section.kind, fromPosts ? (section.post_ids ?? []) : []),
           listId: section.source === 'list' ? (section.list_id ?? null) : null,

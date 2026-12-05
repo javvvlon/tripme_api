@@ -60,7 +60,7 @@ interface IRange {
   end: Date
 }
 
-export const RESPONSE_SLA_MINUTES = 15
+export const RESPONSE_SLA_MINUTES = 5
 export const STUCK_REQUEST_HOURS = 48
 export const DEPARTURE_WINDOW_DAYS = 7
 export const TASHKENT_OFFSET = '+05:00'

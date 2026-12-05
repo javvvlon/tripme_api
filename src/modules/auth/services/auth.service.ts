@@ -1,4 +1,4 @@
-import { Injectable, Logger, UnauthorizedException } from '@nestjs/common'
+import { HttpException, HttpStatus, Injectable, Logger, UnauthorizedException } from '@nestjs/common'
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common'
 import { randomBytes } from 'node:crypto'
 import { phoneKey } from '~/shared/helpers/phone'
@@ -10,11 +10,21 @@ import { TokenService } from './token.service'
 import { PhoneCodeService } from './phone-code.service'
 import { CacheService } from '~/shared/cache/cache.service'
 import { REFRESH_GRACE_HOPS, REFRESH_GRACE_MS, graceKey, openPair, sealPair } from '~/modules/auth/rules/refresh-grace.rules'
+import { LoginLockout } from '~/modules/auth/rules/login-lockout'
 import { UserRole } from '~/modules/auth/contracts/auth'
 import type { ILoginData, IPhoneCodeSent, ISignupData, ITokenPair } from '~/modules/auth/contracts/auth'
 import type { User } from '~/modules/auth/models/User'
 
 export const ACCOUNT_DEACTIVATED = 'account_deactivated'
+
+export const LOGIN_LOCKED = 'login_locked'
+
+const locked = (retryAfter: number): HttpException => new HttpException({
+  statusCode: 429,
+  code: LOGIN_LOCKED,
+  message: `Слишком много попыток входа. Повторите через ${Math.ceil(retryAfter / 60)} мин.`,
+  retry_after: retryAfter,
+}, HttpStatus.TOO_MANY_REQUESTS)
 
 export interface IDeletionProof {
   password: string
@@ -43,12 +53,26 @@ export class AuthService {
   ) {}
 
   async login(data: ILoginData, context: IRequestContext = {}): Promise<ITokenPair> {
+    const lockout = new LoginLockout(this.cache.store)
+    const key = normaliseEmail(data.email)
+    const wait = await lockout.waitFor(key)
+
+    if (wait) throw locked(wait)
+
     const user = await this.users.findByEmail(data.email)
 
     const hash = user?.get('passwordHash') ?? await this.dummyHash()
     const ok = await this.passwords.verify(data.password, hash)
 
-    if (!user || !ok) throw new UnauthorizedException('Invalid email or password')
+    if (!user || !ok) {
+      const now = await lockout.fail(key)
+
+      if (now) throw locked(now)
+
+      throw new UnauthorizedException('Invalid email or password')
+    }
+
+    await lockout.clear(key)
     if (user.get('archived')) {
       throw new ForbiddenException({ statusCode: 403, code: ACCOUNT_DEACTIVATED, message: 'This account is deactivated' })
     }

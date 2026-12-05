@@ -266,6 +266,15 @@ export const normaliseAnchor = (value: string | null | undefined): string | null
     .replace(/^-+|-+$/g, '')
     .slice(0, 40) || null
 
+export const CONTACT_ANCHOR = 'contact'
+
+export const HOT_ANCHOR = 'hot'
+
+export const HOT_KINDS: SectionKind[] = ['cards', 'featured', 'carousel']
+
+export const anchorFor = (kind: SectionKind, value: string | null | undefined): string | null =>
+  kind === 'contact' ? CONTACT_ANCHOR : normaliseAnchor(value)
+
 export interface ISectionShape {
   kind: SectionKind
   source: SectionSource
@@ -321,7 +330,11 @@ export function sectionProblem(
       if (kind !== listKindFor(section.kind)) return `${at}: a "${kind}" list cannot fill a "${section.kind}" section`
     }
 
-    const anchor = normaliseAnchor(section.anchor)
+    const anchor = anchorFor(section.kind, section.anchor)
+
+    if (anchor === CONTACT_ANCHOR && section.kind !== 'contact') return `${at}: anchor "${CONTACT_ANCHOR}" belongs to the contacts block`
+
+    if (anchor === HOT_ANCHOR && !HOT_KINDS.includes(section.kind)) return `${at}: anchor "${HOT_ANCHOR}" belongs to the hot destinations block`
 
     if (anchor && anchors.has(anchor)) return `${at}: anchor "${anchor}" is already used`
 

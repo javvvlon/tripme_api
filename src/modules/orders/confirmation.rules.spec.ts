@@ -129,7 +129,13 @@ describe('sending the request to the operator', () => {
     expect(confirmationOf(facts({ depositMet: false })).request).toEqual({ ready: false, missing: ['deposit'] })
   })
 
-  it('ignores the passport and the supplier, which come later', () => {
+  it('holds the request when the passport ends within six months of the return, but not when it is still unknown', () => {
+    expect(confirmationOf(facts({ passportProblem: 'short' })).request).toEqual({ ready: false, missing: ['passport'] })
+    expect(confirmationOf(facts({ passportProblem: 'expired', depositMet: false })).request).toEqual({ ready: false, missing: ['deposit', 'passport'] })
+    expect(confirmationOf(facts({ passportProblem: 'short' }), 'warn', ESIM_CHECKS).request.ready).toBe(true)
+  })
+
+  it('ignores a missing passport and the supplier, which come later', () => {
     const later = facts({ passportExpiresAt: null, items: [{ title: 'Rixos', kind: 'package', status: 'draft', required: true }] })
 
     expect(confirmationOf(later).request.ready).toBe(true)

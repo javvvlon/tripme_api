@@ -65,7 +65,8 @@ export function confirmationOf(
   }
 
   const missing = applies.filter(key => !checks[key])
-  const unsecured = REQUEST_CHECKS.filter(key => applies.includes(key) && !checks[key])
+  const passportBlocks = applies.includes('passport') && (passportProblem === 'expired' || passportProblem === 'short')
+  const unsecured: ConfirmationCheck[] = [...REQUEST_CHECKS.filter(key => applies.includes(key) && !checks[key]), ...(passportBlocks ? ['passport' as const] : [])]
 
   return {
     suppliers: { ok: checks.suppliers, pending },

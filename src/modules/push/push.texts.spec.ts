@@ -62,10 +62,10 @@ describe('push texts', () => {
     }
   })
 
-  it('names the amount in сум and the trip in Russian', () => {
+  it('names the trip in Russian and never the amount', () => {
     expect(pushText('balance_reminder', 'ru', FULL)).toEqual({
       title: 'Срок оплаты остатка через неделю',
-      body: 'Поездка: Турция. Остаток 4 152 900 сум нужно оплатить до 8 декабря.',
+      body: 'Поездка: Турция. Остаток нужно оплатить до 8 декабря.',
     })
     expect(pushText('balance_reminder', 'ru', { ...FULL, place: '', amountUzs: null, days: 1 })).toEqual({
       title: 'Срок оплаты остатка завтра',
@@ -76,11 +76,11 @@ describe('push texts', () => {
   it('keeps Latin texts free of Cyrillic place names', () => {
     expect(pushText('balance_reminder', 'uz', FULL)).toEqual({
       title: 'Qoldiqni to‘lashga bir hafta qoldi',
-      body: 'ORD-2026-0042 buyurtma bo‘yicha sayohat. 4 152 900 so‘m qoldiqni 8-dekabrgacha to‘lash kerak.',
+      body: 'ORD-2026-0042 buyurtma bo‘yicha sayohat. Qoldiqni 8-dekabrgacha to‘lash kerak.',
     })
     expect(pushText('balance_reminder', 'en', { ...FULL, place: 'Dubai', days: 3 })).toEqual({
       title: 'Balance due in 3 days',
-      body: 'Trip: Dubai. Please pay the balance of 4 152 900 UZS by December 8.',
+      body: 'Trip: Dubai. Please pay the balance by December 8.',
     })
   })
 

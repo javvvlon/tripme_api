@@ -1,4 +1,5 @@
 import { Column, Entity, Index, PrimaryGeneratedColumn } from 'typeorm'
+import { sealedColumn } from '~/shared/helpers/secrets'
 
 /**
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
@@ -34,10 +35,10 @@ export class OperatorEntity {
   @Column({ name: 'api_base_url', type: 'text', default: '' })
   apiBaseUrl!: string
 
-  @Column({ name: 'api_key', type: 'text', default: '', select: false })
+  @Column({ name: 'api_key', type: 'text', default: '', select: false, transformer: sealedColumn })
   apiKey!: string
 
-  @Column({ name: 'api_secret', type: 'text', default: '', select: false })
+  @Column({ name: 'api_secret', type: 'text', default: '', select: false, transformer: sealedColumn })
   apiSecret!: string
 
   @Column({ name: 'api_login', type: 'text', default: '' })

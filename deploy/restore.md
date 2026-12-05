@@ -5,16 +5,20 @@
 
 ```
 backups/
-  db/daily/db-YYYYmmdd-HHMM.dump[.age]    4 newest (pg_dump custom format, compressed)
-  db/weekly/db-…dump[.age]                4 newest (copy of Sunday's dump)
+  db/daily/db-YYYYmmdd-HHMM.dump.age      4 newest (pg_dump custom format, compressed, age-encrypted)
+  db/weekly/db-…dump.age                  4 newest (copy of Sunday's dump)
   storage/<bucket>/<key>                  mirror of each bucket as of the last run
                                           (tripme-content: images, tripme-documents: order documents)
   storage-trash/<stamp>/<bucket>/<key>    objects deleted or overwritten since, 28 days
+  documents/documents-YYYYmmdd-HHMM.tar.age  4 newest: the whole tripme-documents bucket, age-encrypted
   LAST_SUCCESS                            time of the last good run
 ```
 
-The same tree is mirrored to the off-server target in `backup.env`. Commands
-below run as `deploy` in `/opt/tripme` unless noted.
+The off-server target in `backup.env` gets `db/`, `documents/`, the public
+bucket and its trash. The plain `tripme-documents` mirror and its trash stay on
+this server only: off-server, order documents exist only inside the encrypted
+`documents/*.tar.age` archives. Commands below run as `deploy` in `/opt/tripme`
+unless noted.
 
 ## Database: restore a dump
 
@@ -80,6 +84,16 @@ To restore only one table:
   `storage-init.sh` recreates the layout, the key and both buckets (website reads only on the public one).
 
 Use `copy`, not `sync`: `sync` would delete objects uploaded after the backup.
+
+- **Order documents from the off-server copy** (this server is gone): decrypt the
+  newest archive on a machine that holds the age identity, then copy the
+  folder back into the bucket.
+  ```bash
+  age -d -i tripme-backup.agekey documents-YYYYmmdd-HHMM.tar.age | tar -xf - -C /tmp/restore
+  docker compose --profile tools run --rm -v /tmp/restore:/restore rclone copy /restore/tripme-documents garage:tripme-documents \
+    --header-upload "Cache-Control: private, no-store"
+  ```
+  Shred `/tmp/restore` afterwards: it holds passports in plain form.
 
 Content-Type is restored from the file extension. Keys always carry one (`.jpg`, `.png`, `.webp`, `.avif`, `.pdf`, `.docx`, …), though rare Office types may come back as `application/octet-stream`. Those files still download correctly.
 

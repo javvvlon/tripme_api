@@ -228,7 +228,7 @@ fi
 if [ ! -f "$TRIPME_DIR/backup.env" ]; then
   install -m 600 -o root -g root "$TRIPME_DIR/backup.env.example" "$TRIPME_DIR/backup.env"
   sed -i 's/^BACKUP_TARGET=ssh$/BACKUP_TARGET=none/' "$TRIPME_DIR/backup.env"
-  note "created $TRIPME_DIR/backup.env with BACKUP_TARGET=none: set the off-server target"
+  note "created $TRIPME_DIR/backup.env: backup.sh refuses to run until BACKUP_TARGET (ssh or s3) and BACKUP_AGE_RECIPIENT are set"
 fi
 
 step "backup timer"

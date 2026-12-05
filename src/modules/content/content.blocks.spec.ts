@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BLOCK_RULES, isFeatureIcon, normaliseAnchor, ratingOf, sectionProblem, sectionSettings } from './content.blocks'
+import { BLOCK_RULES, anchorFor, isFeatureIcon, normaliseAnchor, ratingOf, sectionProblem, sectionSettings } from './content.blocks'
 
 /**
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
@@ -44,9 +44,9 @@ describe('sectionProblem', () => {
 
   it('refuses the same anchor twice, however it was typed', () => {
     expect(sectionProblem([
-      { kind: 'faq', source: 'list', list_id: 'faq-list', anchor: 'Hot' },
-      { kind: 'features', source: 'list', list_id: 'features-list', anchor: ' hot ' },
-    ], lists)).toBe('Section 2: anchor "hot" is already used')
+      { kind: 'faq', source: 'list', list_id: 'faq-list', anchor: 'Visa' },
+      { kind: 'features', source: 'list', list_id: 'features-list', anchor: ' visa ' },
+    ], lists)).toBe('Section 2: anchor "visa" is already used')
   })
 })
 
@@ -171,6 +171,19 @@ describe('reviews', () => {
     expect(ratingOf(6)).toBeNull()
     expect(ratingOf(4.5)).toBeNull()
     expect(ratingOf(null)).toBeNull()
+  })
+})
+
+describe('reserved anchors', () => {
+  it('keeps hot for the hot destinations and contact for the contacts block', () => {
+    expect(sectionProblem([{ kind: 'faq', source: 'list', list_id: 'faq-list', anchor: 'hot' }], lists)).toBe('Section 1: anchor "hot" belongs to the hot destinations block')
+    expect(sectionProblem([{ kind: 'faq', source: 'list', list_id: 'faq-list', anchor: 'Contact' }], lists)).toBe('Section 1: anchor "contact" belongs to the contacts block')
+  })
+
+  it('pins the contacts block to #contact whatever was typed', () => {
+    expect(anchorFor('contact', 'hot')).toBe('contact')
+    expect(anchorFor('contact', null)).toBe('contact')
+    expect(anchorFor('cards', ' Hot ')).toBe('hot')
   })
 })
 
