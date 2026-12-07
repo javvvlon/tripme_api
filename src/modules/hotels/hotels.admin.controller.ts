@@ -14,6 +14,9 @@ import { HotelsService } from './hotels.service'
 import type { IHotelListQuery } from './hotels.service'
 import { HotelMatchingService } from './hotel-matching.service'
 import type { IMatchingQuery } from './hotel-matching.service'
+import { HotelImportService } from './hotel-import.service'
+import type { IImportCommitBody } from './hotel-import.service'
+import { MAX_IMPORT_BYTES } from './hotel-import'
 
 /**
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
@@ -25,6 +28,7 @@ export class HotelsAdminController {
   constructor(
     private readonly hotels: HotelsService,
     private readonly matching: HotelMatchingService,
+    private readonly imports: HotelImportService,
   ) {}
 
   @Get()
@@ -107,6 +111,19 @@ export class HotelsAdminController {
   @HttpCode(200)
   skip(@Param('id', ParseUUIDPipe) id: string) {
     return this.matching.skip(id)
+  }
+
+  @Post('import/preview')
+  @HttpCode(200)
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_IMPORT_BYTES } }))
+  importPreview(@UploadedFile() file: IUploadedFile | undefined, @CurrentUser() user: IAccessTokenClaims) {
+    return this.imports.preview(file?.buffer, user.sub)
+  }
+
+  @Post('import')
+  @HttpCode(200)
+  importCommit(@Body() body: IImportCommitBody, @CurrentUser() user: IAccessTokenClaims) {
+    return this.imports.commit(body ?? {}, user.sub)
   }
 
   @Post()

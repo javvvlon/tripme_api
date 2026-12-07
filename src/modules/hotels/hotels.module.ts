@@ -7,6 +7,7 @@ import { HotelDirectoryService } from './hotel-directory.service'
 import { SupplierHotelsService } from './supplier-hotels.service'
 import { HotelsService } from './hotels.service'
 import { HotelMatchingService } from './hotel-matching.service'
+import { HotelImportService } from './hotel-import.service'
 import { HotelsAdminController } from './hotels.admin.controller'
 import { HotelsController } from './hotels.controller'
 
@@ -16,7 +17,7 @@ import { HotelsController } from './hotels.controller'
 @Module({
   imports: [AuthModule, TypeOrmModule.forFeature([HotelEntity, SupplierHotelEntity, HotelEventEntity])],
   controllers: [HotelsAdminController, HotelsController],
-  providers: [HotelDirectoryService, SupplierHotelsService, HotelHistoryService, HotelsService, HotelMatchingService],
+  providers: [HotelDirectoryService, SupplierHotelsService, HotelHistoryService, HotelsService, HotelMatchingService, HotelImportService],
   exports: [SupplierHotelsService, HotelsService],
 })
 export class HotelsModule {}
