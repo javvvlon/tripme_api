@@ -7,7 +7,7 @@ import { Unsupported, isUnsupported } from '~/modules/suppliers/base/contracts'
 import { SamoSearchIntention } from './samo.intention'
 import { parseSamoRows } from './samo.parser'
 import { mapSamoRow } from './samo.map'
-import { parseHotelCatalog, parseTowns } from './samo.catalog'
+import { catalogHotelCodes, parseHotelCatalog, parseTowns } from './samo.catalog'
 import type { ISamoHotelPlace, ISamoTown } from './samo.catalog'
 import { CURRENCY_CODES } from '~/modules/suppliers/dictionary/dictionary.seed'
 import { SupplierDictionary } from '~/modules/suppliers/dictionary/supplier-dictionary'
@@ -19,7 +19,6 @@ import type { ISamoModuleForm } from './samo.modules'
 import type { ReferenceItem } from '~/modules/suppliers/dictionary/dictionary.contracts'
 import { Offer } from '~/modules/search/models/Offer'
 import type { SamoQuery, SamoRow } from './samo.contracts'
-import { hotelKey } from '~/modules/search/hotel-key'
 import { uzsByOperator } from '~/modules/search/uzs'
 import type { ISupplierHotel, ISupplierTown } from '~/modules/suppliers/base/contracts'
 import { townsIn } from '~/modules/search/areas'
@@ -184,10 +183,10 @@ export abstract class SamoSupplier extends BaseSupplier<SamoQuery, SamoRow> {
     criteria: SearchCriteria,
     catalog: () => Promise<ISamoCatalog>,
   ): Promise<SearchCriteria | Unsupported> {
-    if (criteria.filters.hotels.length) {
-      const wanted = new Set(criteria.filters.hotels)
-      const { hotels } = await catalog()
-      const codes = [...hotels].filter(([, hotel]) => hotel.name && wanted.has(hotelKey(hotel.name))).map(([code]) => code)
+    const known = criteria.filters.hotelCodes ?? []
+
+    if (known.length || criteria.filters.hotels.length) {
+      const codes = known.length ? [...known] : catalogHotelCodes(criteria.filters.hotels, (await catalog()).hotels)
 
       if (!codes.length) return new Unsupported('does not sell the chosen hotels')
 

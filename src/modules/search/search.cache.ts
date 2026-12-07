@@ -23,6 +23,7 @@ export function searchCacheKey(supplierId: string, criteria: SearchCriteria, pag
     childrenAges: [...criteria.childrenAges].sort((a, b) => a - b),
     currency: criteria.currency,
     hotels: [...criteria.filters.hotels].sort(),
+    ...(criteria.filters.hotelCodes?.length ? { hotelCodes: [...criteria.filters.hotelCodes].sort() } : {}),
     priceMin: criteria.filters.priceMin ?? null,
     priceMax: criteria.filters.priceMax ?? null,
     ...(criteria.filters.areas?.length ? { areas: [...criteria.filters.areas].sort() } : {}),

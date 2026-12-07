@@ -41,3 +41,18 @@ describe('searchCacheKey', () => {
     expect(searchCacheKey('kompastour', { ...base, filters: { ...base.filters, priceMax: 1500 } }, 1)).not.toBe(key)
   })
 })
+
+describe('searchCacheKey with operator hotel codes', () => {
+  it('keeps the key unchanged when no codes are set', () => {
+    expect(searchCacheKey('kompastour', { ...base, filters: { ...base.filters, hotelCodes: [] } }, 1))
+      .toBe(searchCacheKey('kompastour', base, 1))
+  })
+
+  it('gives a pinned re-check its own key', () => {
+    const pinned = { ...base, filters: { ...base.filters, hotelCodes: ['35770'] } }
+
+    expect(searchCacheKey('kompastour', pinned, 1)).not.toBe(searchCacheKey('kompastour', base, 1))
+    expect(searchCacheKey('kompastour', pinned, 1))
+      .not.toBe(searchCacheKey('kompastour', { ...base, filters: { ...base.filters, hotelCodes: ['50530'] } }, 1))
+  })
+})

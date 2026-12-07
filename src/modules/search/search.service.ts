@@ -19,7 +19,7 @@ import { cheapestOnSale } from './sale'
 import { hotelKey, hotelLabel, matchesHotel } from './hotel-key'
 import { resortTowns } from './areas'
 import { withKnownStars } from './stars'
-import { judgeOffer, parseOfferId } from './offer-check'
+import { judgeOffer, parseOfferId, pinOfferHotel } from './offer-check'
 import type { IOfferCheck, IOfferRef } from './offer-check'
 import { EMPTY_DETAILS, presentDetails } from './offer-details'
 import type { IClientOfferDetails, ISupplierOfferDetails } from './contracts/details'
@@ -289,7 +289,7 @@ export class SearchService {
   }
 
   private offerCriteria(ref: IOfferRef, query: SearchQueryDto): SearchCriteria {
-    return toCriteria({
+    return pinOfferHotel(toCriteria({
       mode: query.mode,
       from: query.from,
       to: query.to,
@@ -300,9 +300,8 @@ export class SearchService {
       dateTo: ref.checkIn,
       nights: String(ref.nights),
       nightsTo: String(ref.nights),
-      hotels: query.hotels,
       suppliers: ref.supplier,
-    })
+    }), ref)
   }
 
   async offer(query: SearchQueryDto): Promise<IOfferCheck> {

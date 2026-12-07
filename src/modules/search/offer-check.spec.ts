@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { Availability, SupplierState } from './contracts/search'
 import type { SupplierStatus } from './contracts/search'
 import type { IOffer } from './models/Offer'
-import { judgeOffer, parseOfferId, variantsOf } from './offer-check'
+import { judgeOffer, parseOfferId, pinOfferHotel, variantsOf } from './offer-check'
+import type { SearchCriteria } from './contracts/search'
 
 /**
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
@@ -92,5 +93,37 @@ describe('re-checking an offer', () => {
 
     expect(judgeOffer(ref, [sold], done, null, null).state).toBe('gone')
     expect(variantsOf(ref, [sold, room]).map(item => item.id)).toEqual([room.id])
+  })
+})
+
+describe('pinOfferHotel', () => {
+  const criteria: SearchCriteria = {
+    from: 'tashkent',
+    to: 'georgia',
+    dateFrom: '2026-12-15',
+    dateTo: '2026-12-15',
+    nightsFrom: 7,
+    nightsTo: 7,
+    adults: 2,
+    childrenAges: [],
+    currency: 'USD',
+    filters: { stars: [4], meals: [], resorts: [], hotels: ['orbicityofficialapartment'], suppliers: ['kompastour'] },
+  }
+
+  it('asks the operator by its own hotel code, not by the hotel name', () => {
+    const ref = parseOfferId('kompastour:35770:20261215:7:8:87418:2899')!
+    const pinned = pinOfferHotel(criteria, ref)
+
+    expect(pinned.filters.hotelCodes).toEqual(['35770'])
+    expect(pinned.filters.hotels).toEqual([])
+  })
+
+  it('keeps every other filter and leaves the input alone', () => {
+    const pinned = pinOfferHotel(criteria, parseOfferId(ID)!)
+
+    expect(pinned.filters.stars).toEqual([4])
+    expect(pinned.filters.suppliers).toEqual(['kompastour'])
+    expect(criteria.filters.hotels).toEqual(['orbicityofficialapartment'])
+    expect(criteria.filters.hotelCodes).toBeUndefined()
   })
 })

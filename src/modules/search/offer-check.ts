@@ -1,5 +1,5 @@
 import { Availability, SupplierState } from './contracts/search'
-import type { SupplierStatus } from './contracts/search'
+import type { SearchCriteria, SupplierStatus } from './contracts/search'
 import type { IOffer } from './models/Offer'
 
 /**
@@ -48,6 +48,16 @@ export function parseOfferId(value: unknown): IOfferRef | null {
   if (Number.isNaN(Date.parse(`${checkIn}T00:00:00Z`)) || Number(nights) < 1) return null
 
   return { id: value, supplier, hotel, checkIn, nights: Number(nights), meal, room, tour }
+}
+
+/**
+ * Pins a re-check to the offer's hotel by the operator's own code from the
+ * offer id. The hotel name in a search row can differ from the operator's
+ * catalog name, and a name filter then makes the operator look as if it does
+ * not sell the hotel, so the check could never answer.
+ */
+export function pinOfferHotel(criteria: SearchCriteria, ref: IOfferRef): SearchCriteria {
+  return { ...criteria, filters: { ...criteria.filters, hotels: [], hotelCodes: [ref.hotel] } }
 }
 
 const sums = (offer: IOffer): number | null => offer.price.uzs?.amount ?? null

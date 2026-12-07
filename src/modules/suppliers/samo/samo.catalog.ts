@@ -1,4 +1,5 @@
 import { parse as parseHtml } from 'node-html-parser'
+import { hotelKey } from '~/modules/search/hotel-key'
 
 /**
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
@@ -16,6 +17,13 @@ export interface ISamoHotelPlace {
   name: string
   starCount: number | null
   kind?: HotelKind | null
+}
+
+/** Catalog hotels whose name gives one of the wanted hotel keys. */
+export function catalogHotelCodes(wanted: string[], hotels: Map<string, Pick<ISamoHotelPlace, 'name'>>): string[] {
+  const keys = new Set(wanted)
+
+  return [...hotels].filter(([, hotel]) => hotel.name && keys.has(hotelKey(hotel.name))).map(([code]) => code)
 }
 
 export function starsOf(category: string | null | undefined): number | null {

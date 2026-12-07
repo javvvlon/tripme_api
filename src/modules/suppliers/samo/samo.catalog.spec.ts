@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseHotelCatalog, parseTowns } from './samo.catalog'
+import { catalogHotelCodes, parseHotelCatalog, parseTowns } from './samo.catalog'
 import { buildBookingUrl } from './samo.map'
 import { SamoSearchIntention } from './samo.intention'
 import type { SearchCriteria } from '~/modules/search/contracts/search'
@@ -103,5 +103,22 @@ describe('samo search request', () => {
 
     expect(params.TOWNS_ANY).toBe('1')
     expect(params.TOWNS).toBe('')
+  })
+})
+
+describe('catalogHotelCodes', () => {
+  const hotels = new Map([
+    ['35770', { name: 'ORBI CITY HOTEL OFFICIAL' }],
+    ['35771', { name: 'ORBI RESIDENCE' }],
+    ['9', { name: '' }],
+  ])
+
+  it('finds catalog hotels by their name key', () => {
+    expect(catalogHotelCodes(['orbiresidence'], hotels)).toEqual(['35771'])
+    expect(catalogHotelCodes(['orbicityofficial'], hotels)).toEqual(['35770'])
+  })
+
+  it('finds nothing when the search row name differs from the catalog name', () => {
+    expect(catalogHotelCodes(['orbicityofficialapartment'], hotels)).toEqual([])
   })
 })
