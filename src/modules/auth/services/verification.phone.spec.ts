@@ -161,7 +161,7 @@ describe('changing the number', () => {
 
     expect(sent).toHaveLength(1)
     expect(sent[0].to).toBe('+998935556677')
-    expect(sent[0].text).toMatch(/^TripMe akkauntida telefon raqamini tasdiqlash kodi: \d{6}$/)
+    expect(sent[0].text).toMatch(/^TripMe hisobida telefon raqamini tasdiqlash kodi: \d{6}$/)
     expect(accounts.row('phone').phoneNumber).toBe('+998900001234')
 
     await verification.verifyPhone('phone', '+998935556677', lastCode(), '10.0.0.1')

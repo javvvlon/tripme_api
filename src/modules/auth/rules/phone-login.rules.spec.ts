@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { UserRole } from '~/modules/auth/contracts/auth'
 import {
+  DAY_MS,
   HOUR_MS,
   LOCKOUT_MS,
   MAX_ATTEMPTS,
@@ -137,6 +138,20 @@ describe('send limits per phone', () => {
 
     expect(sendWindow([issued], now, { lockedSince: issued })).toEqual({ allowed: false, retryAfter: 12 * 60, reason: 'locked' })
     expect(sendWindow([issued], new Date(issued.getTime() + LOCKOUT_MS), { lockedSince: issued }).allowed).toBe(true)
+  })
+
+  it('stops at ten codes a day, counting codes older than an hour', () => {
+    const spread = Array.from({ length: 10 }, (_, index) => ago((index + 2) * HOUR_MS))
+
+    expect(sendWindow(spread, now)).toEqual({ allowed: false, retryAfter: 13 * 3600, reason: 'daily' })
+    expect(sendWindow(spread.slice(0, 9), now).allowed).toBe(true)
+    expect(sendWindow(spread, new Date(spread[9].getTime() + DAY_MS)).allowed).toBe(true)
+  })
+
+  it('keeps the daily cap when the last SMS never arrived', () => {
+    const spread = Array.from({ length: 10 }, (_, index) => ago((index + 2) * HOUR_MS))
+
+    expect(sendWindow(spread, now, { lastUndelivered: true }).reason).toBe('daily')
   })
 
   it('lets the next code go at once when the last SMS never arrived, but keeps the hourly cap', () => {

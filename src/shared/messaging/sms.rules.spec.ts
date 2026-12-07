@@ -140,12 +140,12 @@ describe('texts submitted to Eskiz for moderation', () => {
     },
     delete_code: {
       ru: 'Код для удаления аккаунта в приложении TripMe: {code}',
-      uz: 'TripMe ilovasida akkauntni o\'chirish kodi: {code}',
+      uz: 'TripMe ilovasida hisobni o\'chirish kodi: {code}',
       en: 'Your code to delete your account in the TripMe app: {code}',
     },
     phone_code: {
       ru: 'Код для подтверждения номера телефона в аккаунте TripMe: {code}',
-      uz: 'TripMe akkauntida telefon raqamini tasdiqlash kodi: {code}',
+      uz: 'TripMe hisobida telefon raqamini tasdiqlash kodi: {code}',
       en: 'Your code to confirm your phone number in your TripMe account: {code}',
     },
     reset_code: {

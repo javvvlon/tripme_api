@@ -10,7 +10,9 @@ export const CODE_TTL_MS = 5 * 60 * 1000
 export const MAX_ATTEMPTS = 5
 export const RESEND_AFTER_MS = 60 * 1000
 export const SENDS_PER_HOUR = 5
+export const SENDS_PER_DAY = 10
 export const HOUR_MS = 60 * 60 * 1000
+export const DAY_MS = 24 * HOUR_MS
 export const LOCKOUT_MS = 15 * 60 * 1000
 export const SEND_LOCK_MS = 40 * 1000
 export const IP_SENDS = { limit: 30, windowMs: HOUR_MS }
@@ -69,7 +71,7 @@ export function codeMatches(code: string, storedHash: string): boolean {
   return given.length === stored.length && timingSafeEqual(given, stored)
 }
 
-export type SendRefusal = 'locked' | 'cooldown' | 'hourly'
+export type SendRefusal = 'locked' | 'cooldown' | 'hourly' | 'daily'
 
 export interface ISendWindow {
   allowed: boolean
@@ -86,7 +88,8 @@ const seconds = (ms: number): number => Math.max(1, Math.ceil(ms / 1000))
 
 export function sendWindow(sentAt: Date[], now: Date = new Date(), history: ISendHistory = {}): ISendWindow {
   const at = now.getTime()
-  const recent = sentAt.map(sent => sent.getTime()).filter(sent => at - sent < HOUR_MS).sort((a, b) => a - b)
+  const today = sentAt.map(sent => sent.getTime()).filter(sent => at - sent < DAY_MS).sort((a, b) => a - b)
+  const recent = today.filter(sent => at - sent < HOUR_MS)
   const waits: Array<[SendRefusal, number]> = []
   const latest = recent.at(-1)
   const locked = history.lockedSince?.getTime()
@@ -94,6 +97,7 @@ export function sendWindow(sentAt: Date[], now: Date = new Date(), history: ISen
   if (locked !== undefined && at - locked < LOCKOUT_MS) waits.push(['locked', locked + LOCKOUT_MS - at])
   if (latest !== undefined && !history.lastUndelivered && at - latest < RESEND_AFTER_MS) waits.push(['cooldown', latest + RESEND_AFTER_MS - at])
   if (recent.length >= SENDS_PER_HOUR) waits.push(['hourly', recent[recent.length - SENDS_PER_HOUR] + HOUR_MS - at])
+  if (today.length >= SENDS_PER_DAY) waits.push(['daily', today[today.length - SENDS_PER_DAY] + DAY_MS - at])
 
   if (!waits.length) return { allowed: true, retryAfter: 0 }
 

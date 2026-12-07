@@ -15,7 +15,7 @@ import type { ISmsRecords } from '~/shared/messaging/sms.records'
 import {
   CODE_LENGTH,
   CODE_TTL_MS,
-  HOUR_MS,
+  DAY_MS,
   IP_SENDS,
   LOCKOUT_MS,
   IP_VERIFIES,
@@ -38,7 +38,12 @@ import type { IPhoneCodeSent } from '~/modules/auth/contracts/auth'
  */
 const SMS_CLOSED = 'Отправка SMS пока недоступна'
 
-const waitText = (seconds: number): string => seconds < 60 ? `${seconds} с` : `${Math.ceil(seconds / 60)} мин`
+const waitText = (seconds: number): string => {
+  if (seconds < 60) return `${seconds} с`
+  if (seconds < 3600) return `${Math.ceil(seconds / 60)} мин`
+
+  return `${Math.ceil(seconds / 3600)} ч`
+}
 
 type WaitReason = SendRefusal | 'address'
 
@@ -161,7 +166,7 @@ export class PhoneCodeService {
   private async issue(purpose: PhoneCodePurpose, phone: string, key: string, kind: MessageKind, locale: string, userId: string | null, params: Record<string, string>): Promise<IPhoneCodeSent> {
     const now = new Date()
     const latest = await this.codes.latestFor(purpose, key, userId)
-    const window = sendWindow(await this.codes.sendsFor(purpose, key, new Date(now.getTime() - HOUR_MS)), now, {
+    const window = sendWindow(await this.codes.sendsFor(purpose, key, new Date(now.getTime() - DAY_MS)), now, {
       lockedSince: latest && latest.attempts >= MAX_ATTEMPTS ? latest.createdAt : null,
       lastUndelivered: await this.undelivered(kind, phone.slice(1), latest),
     })

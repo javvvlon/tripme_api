@@ -40,9 +40,9 @@ const TEXTS: Record<Locale, Record<MessageKind, [string, string]>> = {
   },
   uz: {
     email_code: ['TripMe tasdiqlash kodi', 'Kodingiz: {code}. U 15 daqiqa amal qiladi.'],
-    phone_code: ['TripMe kodi', 'TripMe akkauntida telefon raqamini tasdiqlash kodi: {code}'],
+    phone_code: ['TripMe kodi', 'TripMe hisobida telefon raqamini tasdiqlash kodi: {code}'],
     login_code: ['TripMe kodi', 'TripMe ilovasiga kirish kodi: {code}. Uni hech kimga bermang.'],
-    delete_code: ['TripMe kodi', 'TripMe ilovasida akkauntni o\'chirish kodi: {code}'],
+    delete_code: ['TripMe kodi', 'TripMe ilovasida hisobni o\'chirish kodi: {code}'],
     sign_code: ['{ref} buyurtmasini imzolash kodi', 'Kod: {code}. {ref} shartnomasini {amount} so\'m summaga va bekor qilish shartlarini tasdiqlayman. TripMe'],
     reset_code: ['TripMe parolini tiklash', 'Yangi parol uchun kod: {code}. Agar parolni o\'zgartirishni so\'ramagan bo\'lsangiz, hech narsa qilish shart emas.'],
     order_confirmed: ['{ref} buyurtma tasdiqlandi', '{ref} buyurtma bo\'yicha bron tasdiqlandi. Batafsil: {link}'],
