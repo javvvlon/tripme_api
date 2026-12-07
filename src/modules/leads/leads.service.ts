@@ -14,7 +14,7 @@ import type { LeadTrigger } from './lead.flow'
 import { agesOf, partyOf } from './lead.party'
 import { QUEUE_STATUSES, STAFF_ROLES, canSeeLead, seesEveryone } from './lead.access'
 import type { IViewer } from './lead.access'
-import { assertArchived } from '~/shared/helpers/archive'
+import { assertArchived, orderHasMoney } from '~/shared/helpers/archive'
 
 export interface ILeadRemovalHook {
   check: (leadId: string) => Promise<void>
@@ -144,6 +144,8 @@ export interface ILeadRelated {
 
 export interface ILeadPayload {
   uuid: string
+  /** Only on the archive list: money was recorded on one of its orders, so the lead can't be deleted. */
+  has_payments?: boolean
   archived_at: string | null
   order_id: number
   ref: string
@@ -423,13 +425,15 @@ export class LeadsService {
   ): Promise<IPage<ILeadPayload, { all: number, fresh: number, free: number, mine: number }>> {
     const [rows, total] = await this.filtered(query, viewer).skip(request.skip).take(request.perPage).getManyAndCount()
     const scope = { archived: query.archived }
-    const [all, fresh, free, mine, items] = await Promise.all([
+    const [all, fresh, free, mine, payloads, paid] = await Promise.all([
       this.filtered(scope, viewer).getCount(),
       this.filtered({ ...scope, status: LeadStatus.New }, viewer).getCount(),
       this.filtered({ ...scope, manager: 'none' }, viewer).getCount(),
       this.filtered({ ...scope, manager: 'me' }, viewer).getCount(),
       this.present(rows),
+      query.archived === '1' ? this.paidLeadIds(rows.map(row => row.id)) : Promise.resolve(null),
     ])
+    const items = paid ? payloads.map(item => ({ ...item, has_payments: paid.has(item.uuid) })) : payloads
 
     return pageOf(items, total, request, { all, fresh, free, mine })
   }
@@ -813,6 +817,17 @@ export class LeadsService {
 
   async archive(id: string, viewer: IViewer): Promise<ILeadPayload> {
     return this.setArchived(id, viewer, true)
+  }
+
+  private async paidLeadIds(leadIds: string[]): Promise<Set<string>> {
+    if (!leadIds.length) return new Set()
+
+    const rows = await this.leads.query(
+      `select distinct o.lead_id as id from orders o where o.lead_id = any($1::uuid[]) and ${orderHasMoney('o.id')}`,
+      [leadIds],
+    ) as Array<{ id: string }>
+
+    return new Set(rows.map(row => row.id))
   }
 
   private readonly removalHooks: ILeadRemovalHook[] = []

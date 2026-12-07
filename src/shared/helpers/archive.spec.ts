@@ -1,6 +1,6 @@
 import { ConflictException } from '@nestjs/common'
 import { describe, expect, it } from 'vitest'
-import { HAS_PAYMENTS, NOT_ARCHIVED, assertArchived, paymentsBlock } from './archive'
+import { HAS_PAYMENTS, NOT_ARCHIVED, assertArchived, orderHasMoney, paymentsBlock } from './archive'
 
 /**
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
@@ -27,5 +27,15 @@ describe('assertArchived', () => {
 describe('paymentsBlock', () => {
   it('is a 409 with the has_payments code', () => {
     expect(paymentsBlock().getResponse()).toMatchObject({ statusCode: 409, code: HAS_PAYMENTS, message: 'Records with payments cannot be deleted' })
+  })
+})
+
+describe('orderHasMoney', () => {
+  it('checks both payment tables against the given order column', () => {
+    const sql = orderHasMoney('o.id')
+
+    expect(sql).toContain('from order_payments op where op.order_id = o.id')
+    expect(sql).toContain('up.order_id = o.id')
+    expect(sql).toContain(`up.state not in ('new', 'registered', 'declined', 'failed')`)
   })
 })

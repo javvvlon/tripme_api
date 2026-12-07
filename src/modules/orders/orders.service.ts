@@ -10,7 +10,7 @@ import { LeadEventKind } from '~/modules/leads/lead-event.entity'
 import { canSeeLead, canSeeOrder, seesEveryone } from '~/modules/leads/lead.access'
 import type { IViewer } from '~/modules/leads/lead.access'
 import { ORDER_PREFIX, numberFromReference, reference } from '~/shared/helpers/reference'
-import { assertArchived, paymentsBlock } from '~/shared/helpers/archive'
+import { assertArchived, orderHasMoney, paymentsBlock } from '~/shared/helpers/archive'
 import {
   ORDER_STATUSES,
   ORDER_TRANSITIONS,
@@ -119,6 +119,8 @@ export interface IOrderPayload {
   note: string
   cancel_reason: string
   archived_at: string | null
+  /** Only on the archive list: money was recorded, so the order can't be deleted. */
+  has_payments?: boolean
   client_id: string | null
   created_at: string
   updated_at: string
@@ -548,13 +550,15 @@ export class OrdersService implements OnModuleInit {
   ): Promise<IPage<IOrderPayload, { all: number, live: number, mine: number, free: number }>> {
     const [rows, total] = await this.filtered(query, viewer).skip(request.skip).take(request.perPage).getManyAndCount()
     const scope = { archived: query.archived }
-    const [all, done, mine, free, items] = await Promise.all([
+    const [all, done, mine, free, payloads, paid] = await Promise.all([
       this.filtered(scope, viewer).getCount(),
       this.filtered({ ...scope, status: OrderStatus.Completed }, viewer).getCount(),
       this.filtered({ ...scope, manager: 'me' }, viewer).getCount(),
       this.filtered({ ...scope, manager: 'none' }, viewer).getCount(),
       this.payloads(rows),
+      query.archived === '1' ? this.paidOrderIds(rows.map(row => row.id)) : Promise.resolve(null),
     ])
+    const items = paid ? payloads.map(item => ({ ...item, has_payments: paid.has(item.uuid) })) : payloads
 
     return pageOf(items, total, request, { all, live: all - done, mine, free })
   }
@@ -804,8 +808,9 @@ export class OrdersService implements OnModuleInit {
 
   async remove(id: string, viewer: IViewer): Promise<void> {
     const order = await this.visible(id, viewer)
+    const lead = order.archivedAt ? null : await this.leads.findOne({ where: { id: order.leadId }, select: { id: true, archivedAt: true } })
 
-    assertArchived(order.archivedAt)
+    assertArchived(order.archivedAt ?? lead?.archivedAt)
 
     await this.purge([order.id])
   }
@@ -817,15 +822,23 @@ export class OrdersService implements OnModuleInit {
   private async moneyIn(orderIds: string[], manager: EntityManager = this.dataSource.manager): Promise<boolean> {
     if (!orderIds.length) return false
 
-    const [row] = await manager.query<Array<{ paid: boolean }>>(`
-      select exists (select 1 from order_payments where order_id = any($1::uuid[]))
-        or exists (
-          select 1 from uzum_payments
-          where order_id = any($1::uuid[]) and (payment_id is not null or state not in ('new', 'registered', 'declined', 'failed'))
-        ) as paid
-    `, [orderIds])
+    const [row] = await manager.query<Array<{ paid: boolean }>>(
+      `select exists (select 1 from orders o where o.id = any($1::uuid[]) and ${orderHasMoney('o.id')}) as paid`,
+      [orderIds],
+    )
 
     return Boolean(row?.paid)
+  }
+
+  private async paidOrderIds(orderIds: string[]): Promise<Set<string>> {
+    if (!orderIds.length) return new Set()
+
+    const rows = await this.dataSource.query<Array<{ id: string }>>(
+      `select o.id from orders o where o.id = any($1::uuid[]) and ${orderHasMoney('o.id')}`,
+      [orderIds],
+    )
+
+    return new Set(rows.map(row => row.id))
   }
 
   private async purge(orderIds: string[]): Promise<void> {
