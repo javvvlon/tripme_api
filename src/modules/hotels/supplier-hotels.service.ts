@@ -10,6 +10,7 @@ import { autoTarget } from './hotel-match'
 import type { IMatchCandidate } from './hotel-match'
 import { SEEN_DAYS_KEPT, collectHits, dayKey, daysAgo } from './hotel-seen'
 import type { ISupplierHit } from './hotel-seen'
+import type { IDirectoryHit } from './hotel-lookup'
 
 const FLUSH_MS = 30_000
 
@@ -124,6 +125,31 @@ export class SupplierHotelsService implements OnModuleInit, OnModuleDestroy {
     const inserted = written.filter(row => row.inserted)
 
     if (inserted.length) await this.autoLink({ ids: inserted.map(row => row.id) })
+  }
+
+  async discover(hits: IDirectoryHit[]): Promise<number> {
+    const payload = hits.map(hit => ({
+      operator: hit.operator,
+      code: hit.code,
+      name: hit.name,
+      stars: hit.stars,
+      kind: hit.kind,
+      country: hit.country,
+      resort: hit.resort,
+      raw_resort: hit.rawResort,
+    }))
+
+    const inserted = await this.dataSource.query<Array<{ id: string }>>(`
+      insert into supplier_hotels (operator, code, name, stars, kind, country, resort, raw_resort, sample)
+      select distinct on (x.operator, x.code) x.operator, x.code, x.name, x.stars, x.kind, x.country, x.resort, x.raw_resort, '{"directory": true}'::jsonb
+      from jsonb_to_recordset($1::jsonb) as x(operator text, code text, name text, stars int, kind text, country text, resort text, raw_resort text)
+      on conflict (operator, code) do nothing
+      returning id
+    `, [JSON.stringify(payload)])
+
+    if (inserted.length) await this.autoLink({ ids: inserted.map(row => row.id) })
+
+    return inserted.length
   }
 
   async autoLink(scope: { ids?: string[], country?: string }): Promise<number> {

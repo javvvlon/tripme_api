@@ -154,7 +154,7 @@ export class SupplierHotelEntity {
   lng!: number | null
 
   @Column({ type: 'jsonb', default: () => `'{}'` })
-  sample!: { rooms?: string[], meals?: string[], price?: number | null }
+  sample!: { rooms?: string[], meals?: string[], price?: number | null, directory?: boolean }
 
   @Column({ name: 'seen_days', type: 'jsonb', default: () => `'{}'` })
   seenDays!: Record<string, number>

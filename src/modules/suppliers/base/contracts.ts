@@ -74,6 +74,8 @@ export interface ISupplierHotel {
   code: string
   name: string
   stars: number | null
+  kind?: string | null
+  town?: string
 }
 
 export interface ISupplierTransport {

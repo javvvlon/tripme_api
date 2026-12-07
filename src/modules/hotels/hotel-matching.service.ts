@@ -1,7 +1,8 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { In, IsNull, Repository } from 'typeorm'
-import { hotelKey } from '~/modules/search/hotel-key'
+import { hotelKey, matchesHotel } from '~/modules/search/hotel-key'
+import { COUNTRY_LABELS } from '~/modules/suppliers/dictionary/dictionary.seed'
 import { MATCH_STATES } from './hotel.contracts'
 import type { MatchState } from './hotel.contracts'
 import { HotelEntity, SupplierHotelEntity } from './hotel.entities'
@@ -13,6 +14,9 @@ import { HotelsService, countryLabelOf } from './hotels.service'
 import { SupplierHotelsService } from './supplier-hotels.service'
 import { HotelHistoryService, supplierOf } from './hotel-history.service'
 import { diffOf } from './hotel.rules'
+import { HotelLookupService } from './hotel-lookup.service'
+import { canLookUp } from './hotel-lookup'
+import type { IHotelLookup } from './hotel-lookup'
 import type { HotelChanges } from './hotel.contracts'
 
 export interface IMatchingQuery {
@@ -39,6 +43,7 @@ export class HotelMatchingService {
     private readonly hotelsService: HotelsService,
     private readonly supplierHotels: SupplierHotelsService,
     private readonly history: HotelHistoryService,
+    private readonly lookup: HotelLookupService,
   ) {}
 
   private async candidatesIn(country: string): Promise<Array<IMatchCandidate & { hotel: HotelEntity }>> {
@@ -71,6 +76,7 @@ export class HotelMatchingService {
       lat: row.lat,
       lng: row.lng,
       sample: row.sample,
+      catalog_only: Boolean(row.sample?.directory),
       state: row.state,
       score: row.score,
       hotel_id: row.hotelId,
@@ -88,13 +94,16 @@ export class HotelMatchingService {
     const needle = (query.q ?? '').trim().toLowerCase()
     const since = daysAgo(DEMAND_DAYS)
     const now = Date.now()
+    const lookup: IHotelLookup | null = page === 1 && canLookUp(query.country, needle)
+      ? await this.lookup.run(query.country!, needle).catch(() => null)
+      : null
 
     const all = await this.rows.find({ where: { state } })
 
     const filtered = all.filter((row) => {
       if (state === 'pending' && row.skippedUntil && row.skippedUntil.getTime() > now) return false
       if (query.country && row.country !== query.country) return false
-      if (needle && !row.name.toLowerCase().includes(needle) && row.code.toLowerCase() !== needle) return false
+      if (needle && !row.name.toLowerCase().includes(needle) && !matchesHotel(row.name, needle) && row.code.toLowerCase() !== needle) return false
 
       return true
     })
@@ -109,7 +118,7 @@ export class HotelMatchingService {
     const linkedIds = [...new Set(slice.map(row => row.hotelId).filter((id): id is string => Boolean(id)))]
     const linked = linkedIds.length ? await this.hotels.find({ where: { id: In(linkedIds) } }) : []
 
-    const countryList = [...new Set(all.map(row => row.country).filter(Boolean))]
+    const countryList = [...new Set([...Object.keys(COUNTRY_LABELS), ...all.map(row => row.country)].filter(Boolean))]
       .map(slug => ({ slug, label: countryLabelOf(slug) }))
       .sort((a, b) => a.label.localeCompare(b.label, 'ru'))
 
@@ -131,6 +140,7 @@ export class HotelMatchingService {
       per_page: perPage,
       pages: Math.max(1, Math.ceil(filtered.length / perPage)),
       countries: countryList,
+      lookup,
     }
   }
 

@@ -295,9 +295,15 @@ export abstract class SamoSupplier extends BaseSupplier<SamoQuery, SamoRow> {
     const state = await this.dictionary.countryCode(countrySlug)
     if (!state) return []
 
-    const { hotels } = await this.catalogOf(townFrom, state, this.constants.STATEFROM ?? '')
+    const { hotels, towns } = await this.catalogOf(townFrom, state, this.constants.STATEFROM ?? '')
 
-    return [...hotels].filter(([, hotel]) => hotel.name).map(([code, hotel]) => ({ code, name: hotel.name, stars: hotel.starCount }))
+    return [...hotels].filter(([, hotel]) => hotel.name).map(([code, hotel]) => ({
+      code,
+      name: hotel.name,
+      stars: hotel.starCount,
+      kind: hotel.kind ?? null,
+      town: towns.get(hotel.town)?.name ?? '',
+    }))
   }
 
   async offerDetails(offer: IOffer): Promise<ISupplierOfferDetails | null> {
