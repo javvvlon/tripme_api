@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
-import { Repository } from 'typeorm'
+import { In, Repository } from 'typeorm'
 import { StorageService } from '~/shared/storage/storage.service'
 import { LeadEntity, LEAD_TRANSITIONS, LeadStatus } from '~/modules/leads/lead.entity'
 import { LeadEventEntity, LeadEventKind } from '~/modules/leads/lead-event.entity'
@@ -212,7 +212,18 @@ export class DocumentsService {
     if (!document) throw new NotFoundException('Document not found')
 
     await this.documents.delete({ id })
+    await this.dropFile(document)
+  }
 
+  filesOf(orderIds: string[]): Promise<OrderDocumentEntity[]> {
+    return orderIds.length ? this.documents.find({ where: { orderId: In(orderIds) } }) : Promise.resolve([])
+  }
+
+  async dropFiles(documents: OrderDocumentEntity[]): Promise<void> {
+    for (const document of documents) await this.dropFile(document)
+  }
+
+  private async dropFile(document: OrderDocumentEntity): Promise<void> {
     try {
       await this.storage.removeObject(document.path, storedIn(document))
 

@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common'
+import type { OnModuleInit } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { DataSource, In, IsNull, Repository } from 'typeorm'
 import type { EntityManager } from 'typeorm'
@@ -9,6 +10,7 @@ import { LeadEventKind } from '~/modules/leads/lead-event.entity'
 import { canSeeLead, canSeeOrder, seesEveryone } from '~/modules/leads/lead.access'
 import type { IViewer } from '~/modules/leads/lead.access'
 import { ORDER_PREFIX, numberFromReference, reference } from '~/shared/helpers/reference'
+import { assertArchived, paymentsBlock } from '~/shared/helpers/archive'
 import {
   ORDER_STATUSES,
   ORDER_TRANSITIONS,
@@ -221,7 +223,7 @@ export interface IOrderQuery {
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
  */
 @Injectable()
-export class OrdersService {
+export class OrdersService implements OnModuleInit {
   constructor(
     @InjectRepository(OrderEntity)
     private readonly orders: Repository<OrderEntity>,
@@ -237,6 +239,15 @@ export class OrdersService {
   ) {}
 
   private readonly eventListeners: Array<(event: OrderEvent) => Promise<void>> = []
+
+  onModuleInit(): void {
+    this.leadsService.onRemove({
+      check: async (leadId) => {
+        if (await this.moneyIn(await this.orderIdsOf(leadId))) throw paymentsBlock()
+      },
+      purge: async leadId => this.purge(await this.orderIdsOf(leadId)),
+    })
+  }
 
   onEvent(listener: (event: OrderEvent) => Promise<void>): void {
     this.eventListeners.push(listener)
@@ -789,6 +800,51 @@ export class OrdersService {
     }
 
     return (await this.payloads([order]))[0]!
+  }
+
+  async remove(id: string, viewer: IViewer): Promise<void> {
+    const order = await this.visible(id, viewer)
+
+    assertArchived(order.archivedAt)
+
+    await this.purge([order.id])
+  }
+
+  private async orderIdsOf(leadId: string): Promise<string[]> {
+    return (await this.orders.find({ where: { leadId }, select: { id: true } })).map(row => row.id)
+  }
+
+  private async moneyIn(orderIds: string[], manager: EntityManager = this.dataSource.manager): Promise<boolean> {
+    if (!orderIds.length) return false
+
+    const [row] = await manager.query<Array<{ paid: boolean }>>(`
+      select exists (select 1 from order_payments where order_id = any($1::uuid[]))
+        or exists (
+          select 1 from uzum_payments
+          where order_id = any($1::uuid[]) and (payment_id is not null or state not in ('new', 'registered', 'declined', 'failed'))
+        ) as paid
+    `, [orderIds])
+
+    return Boolean(row?.paid)
+  }
+
+  private async purge(orderIds: string[]): Promise<void> {
+    if (!orderIds.length) return
+
+    const files = await this.documentFiles.filesOf(orderIds)
+
+    await this.dataSource.transaction(async (manager) => {
+      await manager.query(`select id from orders where id = any($1::uuid[]) for update`, [orderIds])
+
+      if (await this.moneyIn(orderIds, manager)) throw paymentsBlock()
+
+      await manager.query(`delete from uzum_payments where order_id = any($1::uuid[])`, [orderIds])
+      await manager.query(`delete from order_signatures where order_id = any($1::uuid[])`, [orderIds])
+      await manager.query(`delete from order_travellers where order_id = any($1::uuid[])`, [orderIds])
+      await manager.query(`delete from orders where id = any($1::uuid[])`, [orderIds])
+    })
+
+    await this.documentFiles.dropFiles(files)
   }
 
   async refsOfLead(leadId: string): Promise<Array<{ ref: string, status: string, createdAt: Date }>> {

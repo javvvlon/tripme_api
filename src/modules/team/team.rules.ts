@@ -6,6 +6,8 @@ import { UserRole } from '~/modules/auth/contracts/auth'
  */
 export const TEAM_ROLES: UserRole[] = [UserRole.Agent, UserRole.Manager, UserRole.Admin]
 
+export const DELETED_STAFF = { firstName: 'Удалённый', lastName: 'сотрудник' }
+
 const PASSWORD_ALPHABET = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789'
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/

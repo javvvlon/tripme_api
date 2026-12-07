@@ -230,4 +230,10 @@ export class OrdersController {
   restore(@Param('id') id: string, @CurrentUser() claims: IAccessTokenClaims) {
     return this.orders.restore(id, viewerOf(claims))
   }
+
+  @Delete('orders/:id')
+  @HttpCode(204)
+  async remove(@Param('id') id: string, @CurrentUser() claims: IAccessTokenClaims): Promise<void> {
+    await this.orders.remove(id, viewerOf(claims))
+  }
 }

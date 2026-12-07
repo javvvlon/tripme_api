@@ -6,6 +6,7 @@ import { LeadEntity } from '~/modules/leads/lead.entity'
 import { UserEntity } from '~/modules/auth/entities'
 import { SearchService } from '~/modules/search/search.service'
 import { StorageService } from '~/shared/storage/storage.service'
+import { assertArchived } from '~/shared/helpers/archive'
 import type { IUploadedFile } from '~/shared/storage/storage.service'
 import { MediaService } from '~/shared/storage/media.service'
 import { pageOf } from '~/shared/helpers/pagination'
@@ -396,6 +397,14 @@ export class MarketingService {
     }
 
     return this.one(id)
+  }
+
+  async remove(id: string): Promise<void> {
+    const selection = await this.find(id)
+
+    assertArchived(selection.archivedAt)
+
+    await this.selections.delete({ id: selection.id })
   }
 
   async recheck(id: string): Promise<ISelectionPayload> {

@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException, 
 import { InjectRepository } from '@nestjs/typeorm'
 import { DataSource, In, IsNull, Not, Repository } from 'typeorm'
 import { COUNTRY_LABELS } from '~/modules/suppliers/dictionary/dictionary.seed'
+import { assertArchived } from '~/shared/helpers/archive'
 import { MAX_IMAGE_BYTES, StorageService } from '~/shared/storage/storage.service'
 import type { IUploadedFile } from '~/shared/storage/storage.service'
 import { MediaService } from '~/shared/storage/media.service'
@@ -395,6 +396,25 @@ export class HotelsService {
     await this.directory.refresh()
 
     return this.detail(id)
+  }
+
+  async remove(id: string): Promise<void> {
+    const hotel = await this.find(id)
+
+    assertArchived(hotel.archivedAt)
+
+    await this.dataSource.transaction(async (manager) => {
+      await manager.query(`
+        update supplier_hotels
+        set hotel_id = null, state = 'pending', score = null, matched_by = null, matched_at = null
+        where hotel_id = $1
+      `, [id])
+      await manager.query(`update supplier_hotels set rejected_hotel_ids = array_remove(rejected_hotel_ids, $1::uuid) where $1::uuid = any(rejected_hotel_ids)`, [id])
+      await manager.query(`delete from hotel_events where hotel_id = $1`, [id])
+      await manager.query(`delete from hotels where id = $1`, [id])
+    })
+
+    await this.directory.refresh()
   }
 
   events(id: string) {

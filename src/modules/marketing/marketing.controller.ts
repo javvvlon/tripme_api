@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Headers, HttpCode, Param, Patch, Post, Put, Query, UnauthorizedException, UploadedFiles, UseGuards, UseInterceptors } from '@nestjs/common'
+import { Body, Controller, Delete, Get, Headers, HttpCode, Param, Patch, Post, Put, Query, UnauthorizedException, UploadedFiles, UseGuards, UseInterceptors } from '@nestjs/common'
 import { FileFieldsInterceptor } from '@nestjs/platform-express'
 import { AuthGuard } from '~/modules/auth/guards/auth.guard'
 import { RolesGuard } from '~/modules/auth/guards/roles.guard'
@@ -109,6 +109,12 @@ export class MarketingCmsController {
   @HttpCode(200)
   restore(@Param('id') id: string, @CurrentUser() claims: IAccessTokenClaims) {
     return this.marketing.setArchived(id, claims.sub, false)
+  }
+
+  @Delete(':id')
+  @HttpCode(204)
+  async remove(@Param('id') id: string): Promise<void> {
+    await this.marketing.remove(id)
   }
 }
 

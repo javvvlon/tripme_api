@@ -156,11 +156,11 @@ export class UserRepository {
     }
   }
 
-  async anonymise(id: string, passwordHash: string): Promise<void> {
+  async anonymise(id: string, passwordHash: string, names: { firstName: string, lastName: string } = { firstName: '', lastName: '' }): Promise<void> {
     await this.users.update({ id }, {
       email: `deleted-${id}@tripme.invalid`,
-      firstName: '',
-      lastName: '',
+      firstName: names.firstName,
+      lastName: names.lastName,
       phoneNumber: '',
       passwordHash,
       isVerified: false,

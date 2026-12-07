@@ -6,6 +6,7 @@ import { STAFF_ROLES } from '~/modules/leads/lead.access'
 import type { IViewer } from '~/modules/leads/lead.access'
 import { canSeeTask, taskKey } from '~/modules/tasks/tasks.rules'
 import { NoteAckEntity, NoteEntity } from './note.entities'
+import { assertArchived } from '~/shared/helpers/archive'
 import { NOTE_KINDS, NOTE_REF, NoteKind, TASK_REF, canArchive, canEdit, canWrite, changesOf, draftOf, excerptOf, noteKey } from './notes.rules'
 import type { INoteDraft, INoteInput } from './notes.rules'
 
@@ -195,6 +196,20 @@ export class NotesService {
 
   async restore(id: string, viewer: IViewer): Promise<INoteDetailPayload> {
     return this.toggleArchive(id, viewer, false)
+  }
+
+  async remove(id: string, viewer: IViewer): Promise<void> {
+    const note = await this.find(id)
+
+    if (!canArchive(viewer, note)) throw new ForbiddenException('Only the author or a manager can delete this')
+
+    assertArchived(note.archivedAt)
+
+    await this.notes.manager.transaction(async (manager) => {
+      await manager.delete(NoteAckEntity, { noteId: note.id })
+      await manager.update(NoteEntity, { supersedesId: note.id }, { supersedesId: null })
+      await manager.delete(NoteEntity, { id: note.id })
+    })
   }
 
   private async toggleArchive(id: string, viewer: IViewer, archived: boolean): Promise<INoteDetailPayload> {

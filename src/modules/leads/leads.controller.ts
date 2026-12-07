@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query, UseGuards } from '@nestjs/common'
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, UseGuards } from '@nestjs/common'
 import { AuthGuard } from '~/modules/auth/guards/auth.guard'
 import { OptionalAuthGuard } from '~/modules/auth/guards/optional-auth.guard'
 import { RolesGuard } from '~/modules/auth/guards/roles.guard'
@@ -119,5 +119,11 @@ export class LeadsAdminController {
   @HttpCode(200)
   restore(@Param('id') id: string, @CurrentUser() claims: IAccessTokenClaims) {
     return this.leads.restore(id, viewerOf(claims))
+  }
+
+  @Delete(':id')
+  @HttpCode(204)
+  async remove(@Param('id') id: string, @CurrentUser() claims: IAccessTokenClaims): Promise<void> {
+    await this.leads.remove(id, viewerOf(claims))
   }
 }

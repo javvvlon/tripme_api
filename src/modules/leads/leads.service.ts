@@ -14,6 +14,12 @@ import type { LeadTrigger } from './lead.flow'
 import { agesOf, partyOf } from './lead.party'
 import { QUEUE_STATUSES, STAFF_ROLES, canSeeLead, seesEveryone } from './lead.access'
 import type { IViewer } from './lead.access'
+import { assertArchived } from '~/shared/helpers/archive'
+
+export interface ILeadRemovalHook {
+  check: (leadId: string) => Promise<void>
+  purge: (leadId: string) => Promise<void>
+}
 
 export interface ILeadTripInput {
   hotel_name?: string
@@ -807,6 +813,23 @@ export class LeadsService {
 
   async archive(id: string, viewer: IViewer): Promise<ILeadPayload> {
     return this.setArchived(id, viewer, true)
+  }
+
+  private readonly removalHooks: ILeadRemovalHook[] = []
+
+  onRemove(hook: ILeadRemovalHook): void {
+    this.removalHooks.push(hook)
+  }
+
+  async remove(id: string, viewer: IViewer): Promise<void> {
+    const lead = await this.visible(id, viewer)
+
+    assertArchived(lead.archivedAt)
+
+    for (const hook of this.removalHooks) await hook.check(id)
+    for (const hook of this.removalHooks) await hook.purge(id)
+
+    await this.leads.delete({ id })
   }
 
   async restore(id: string, viewer: IViewer): Promise<ILeadPayload> {

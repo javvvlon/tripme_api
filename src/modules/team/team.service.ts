@@ -10,7 +10,9 @@ import { LeadsService } from '~/modules/leads/leads.service'
 import { QUEUE_STATUSES } from '~/modules/leads/lead.access'
 import type { IViewer } from '~/modules/leads/lead.access'
 import { MessagesService } from '~/modules/messages/messages.service'
-import { TEAM_ROLES, canManage, isEmail, temporaryPassword } from './team.rules'
+import { randomBytes } from 'node:crypto'
+import { assertArchived } from '~/shared/helpers/archive'
+import { DELETED_STAFF, TEAM_ROLES, canManage, isEmail, temporaryPassword } from './team.rules'
 
 export interface ITeamMember {
   uuid: string
@@ -127,6 +129,15 @@ export class TeamService {
     await this.users.update({ id }, { archivedAt: null })
 
     return this.one(id)
+  }
+
+  async remove(actor: IViewer, id: string): Promise<void> {
+    const target = await this.managed(actor, id)
+
+    assertArchived(target.archivedAt)
+
+    await this.accounts.anonymise(id, await this.passwords.hash(randomBytes(24).toString('hex')), DELETED_STAFF)
+    await this.sessions.revokeAllForUser(id)
   }
 
   async work(viewer: IViewer): Promise<IMyWork> {

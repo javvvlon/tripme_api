@@ -1,10 +1,11 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
-import { In, IsNull, Repository } from 'typeorm'
+import { In, IsNull, Not, Repository } from 'typeorm'
 import { UserEntity } from '~/modules/auth/entities'
 import { STAFF_ROLES, seesEveryone } from '~/modules/leads/lead.access'
 import type { IViewer } from '~/modules/leads/lead.access'
 import { TaskEntity, TaskEventEntity } from './task.entities'
+import { assertArchived } from '~/shared/helpers/archive'
 import {
   TaskEventKind,
   TaskStatus,
@@ -295,6 +296,20 @@ export class TasksService {
 
   async restore(id: string, viewer: IViewer): Promise<ITaskPayload> {
     return this.toggleArchive(id, viewer, false)
+  }
+
+  async remove(id: string, viewer: IViewer): Promise<void> {
+    const task = await this.visible(id, viewer)
+
+    assertArchived(task.archivedAt)
+
+    const children = await this.tasks.find({ where: { parentId: task.id, archivedAt: Not(IsNull()) }, select: { id: true } })
+    const ids = [task.id, ...children.map(child => child.id)]
+
+    await this.tasks.manager.transaction(async (manager) => {
+      await manager.delete(TaskEventEntity, { taskId: In(ids) })
+      await manager.delete(TaskEntity, { id: In(ids) })
+    })
   }
 
   private async toggleArchive(id: string, viewer: IViewer, archived: boolean): Promise<ITaskPayload> {
