@@ -19,7 +19,7 @@ import { cheapestOnSale } from './sale'
 import { hotelKey, hotelLabel, matchesHotel } from './hotel-key'
 import { resortTowns } from './areas'
 import { withKnownStars } from './stars'
-import { judgeOffer, parseOfferId, pinOfferHotel } from './offer-check'
+import { judgeOffer, offerToShow, parseOfferId, pinOfferHotel, variantsOf } from './offer-check'
 import type { IOfferCheck, IOfferRef } from './offer-check'
 import { EMPTY_DETAILS, presentDetails } from './offer-details'
 import type { IClientOfferDetails, ISupplierOfferDetails } from './contracts/details'
@@ -328,7 +328,9 @@ export class SearchService {
     if (!ref) throw new BadRequestException('unknown offer')
 
     const page = await this.fetchPage(this.offerCriteria(ref, query), 1)
-    const offer = page.offers.find(item => item.get('id') === ref.id)?.payload()
+    const status = page.statuses.find(item => item.supplier.id === ref.supplier)
+    const picked = offerToShow(ref, variantsOf(ref, page.offers.map(item => item.toObject())), status)
+    const offer = picked ? page.offers.find(item => item.get('id') === picked.id)?.payload() : undefined
 
     if (!offer) return presentDetails(EMPTY_DETAILS, { departureTime: null } as IOffer, [])
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { Availability, SupplierState } from './contracts/search'
 import type { SupplierStatus } from './contracts/search'
 import type { IOffer } from './models/Offer'
-import { judgeOffer, parseOfferId, pinOfferHotel, variantsOf } from './offer-check'
+import { judgeOffer, offerToShow, parseOfferId, pinOfferHotel, variantsOf } from './offer-check'
 import type { SearchCriteria } from './contracts/search'
 
 /**
@@ -82,10 +82,32 @@ describe('re-checking an offer', () => {
     expect(check).toMatchObject({ state: 'changed', previous: 12_418_000 })
   })
 
-  it('says the tour is gone only when the operator answered without it', () => {
-    expect(judgeOffer(ref, [room], done, 12_418_000, null)).toMatchObject({ state: 'gone', offer: null })
-    expect(judgeOffer(ref, [], { ...done, state: SupplierState.Failed }, 12_418_000, null).state).toBe('unknown')
+  it('says the tour is gone only when the operator answered without the hotel on those dates', () => {
+    expect(judgeOffer(ref, [otherHotel, otherDay, stopped], done, 12_418_000, null)).toMatchObject({ state: 'gone', offer: null, replaced: false })
+    expect(judgeOffer(ref, [room], { ...done, state: SupplierState.Failed }, 12_418_000, null)).toMatchObject({ state: 'unknown', offer: null })
     expect(judgeOffer(ref, [], undefined, null, null).state).toBe('unknown')
+  })
+
+  it('stands in a same-price room the operator now lists in place of the exact one', () => {
+    const twin = offer('easybooking:25171:20261213:6:1:1701:853', 12_418_000, { roomName: 'Superior DBL' })
+    const check = judgeOffer(ref, [twin, meal], done, 12_418_000, null)
+
+    expect(check).toMatchObject({ state: 'same', previous: null, replaced: true })
+    expect(check.offer?.id).toBe(twin.id)
+  })
+
+  it('prefers the same meal and tour over a cheaper offer, and shows the price change', () => {
+    const otherTour = offer('easybooking:25171:20261213:6:1:1683:900', 11_000_000)
+    const check = judgeOffer(ref, [otherTour, meal, room], done, 12_418_000, null)
+
+    expect(check).toMatchObject({ state: 'changed', previous: 12_418_000, replaced: true })
+    expect(check.offer?.id).toBe(room.id)
+    expect(offerToShow(ref, variantsOf(ref, [otherTour, meal]), done)?.id).toBe(otherTour.id)
+  })
+
+  it('keeps the exact offer whenever the operator still lists it', () => {
+    expect(offerToShow(ref, variantsOf(ref, [room, offer(ID, 14_000_000)]), done)?.id).toBe(ID)
+    expect(judgeOffer(ref, [room, offer(ID, 14_000_000)], done, 14_000_000, null).replaced).toBe(false)
   })
 
   it('treats a sold-out offer as gone', () => {

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { parseSamoRows, unescapeJs } from './samo.parser'
+import { asksForCaptcha, parseSamoRows, unescapeJs } from './samo.parser'
 
 const FIXTURES = join(__dirname, '../fixtures')
 const payload = readFileSync(join(FIXTURES, 'kompastour-tashkent-turkey-p1.txt'), 'utf8')
@@ -101,3 +101,16 @@ describe('parseSamoRows', () => {
   })
 })
 
+
+describe('asksForCaptcha', () => {
+  it('spots the captcha dialog SAMO sends in place of results', () => {
+    const captcha = 'samo.jQuery.modal("<div id=\\"basicModalContent\\" class=\\"samo_container\\"><form method=\\"post\\" id=\\"captchaForm\\" class=\\"captcha-form gregwar\\">")'
+
+    expect(asksForCaptcha(captcha)).toBe(true)
+    expect(parseSamoRows(captcha)).toEqual([])
+  })
+
+  it('leaves a real result page alone', () => {
+    expect(asksForCaptcha(payload)).toBe(false)
+  })
+})

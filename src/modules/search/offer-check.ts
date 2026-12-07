@@ -26,6 +26,8 @@ export interface IOfferCheck {
   state: OfferState
   previous: number | null
   checkedAt: string | null
+  /** True when the exact offer was missing and `offer` is the hotel's closest live one. */
+  replaced: boolean
 }
 
 const SUPPLIER = /^[a-z0-9_-]{2,40}$/
@@ -73,6 +75,32 @@ export function variantsOf(ref: IOfferRef, offers: IOffer[]): IOffer[] {
     .sort((a, b) => (sums(a) ?? a.price.source.amount) - (sums(b) ?? b.price.source.amount))
 }
 
+/**
+ * The offer to show for an id. SAMO operators answer with one room per hotel
+ * and meal, and when two rooms cost the same the hotel-wide answer can carry
+ * either: Kompas Tour lists Orbi City's «SUPERIOR TWIN MOUNTAIN VIEW D2 BLOCK»
+ * in a country search and «SUPERIOR WITH MOUNTAIN VIEW AND ORBI CITY VIEW» at
+ * the same price once the search is pinned to the hotel, and its ROOMS filter
+ * does not take the room id from a row. So a missing room id does not mean
+ * the tour sold out. When the operator answered in full and still sells the
+ * hotel on those dates, the closest live offer stands in: the same meal and
+ * tour first, then the cheapest. Null when there is nothing to show.
+ */
+export function offerToShow(ref: IOfferRef, variants: IOffer[], status: SupplierStatus | undefined): IOffer | null {
+  const exact = variants.find(item => item.id === ref.id)
+
+  if (exact) return exact
+  if (status?.state !== SupplierState.Done) return null
+
+  const distance = (offer: IOffer): number => {
+    const other = parseOfferId(offer.id)
+
+    return (other?.meal === ref.meal ? 0 : 2) + (other?.tour === ref.tour ? 0 : 1)
+  }
+
+  return variants.reduce<IOffer | null>((best, item) => (!best || distance(item) < distance(best) ? item : best), null)
+}
+
 export function judgeOffer(
   ref: IOfferRef,
   offers: IOffer[],
@@ -81,16 +109,17 @@ export function judgeOffer(
   checkedAt: string | null,
 ): IOfferCheck {
   const variants = variantsOf(ref, offers)
-  const offer = variants.find(item => item.id === ref.id) ?? null
+  const offer = offerToShow(ref, variants, status)
 
   if (!offer) {
     const unsure = !status || status.state !== SupplierState.Done
 
-    return { offer: null, variants, state: unsure ? 'unknown' : 'gone', previous: seen, checkedAt }
+    return { offer: null, variants, state: unsure ? 'unknown' : 'gone', previous: seen, checkedAt, replaced: false }
   }
 
   const fresh = sums(offer)
   const changed = seen !== null && fresh !== null && Math.abs(fresh - seen) >= PRICE_TOLERANCE_UZS
+  const replaced = offer.id !== ref.id
 
-  return { offer, variants, state: changed ? 'changed' : 'same', previous: changed ? seen : null, checkedAt }
+  return { offer, variants, state: changed ? 'changed' : 'same', previous: changed ? seen : null, checkedAt, replaced }
 }

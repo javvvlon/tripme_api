@@ -5,7 +5,7 @@ import { CacheService } from '~/shared/cache/cache.service'
 import { RoutesService } from '~/modules/suppliers/dictionary/routes.service'
 import { Unsupported, isUnsupported } from '~/modules/suppliers/base/contracts'
 import { SamoSearchIntention } from './samo.intention'
-import { parseSamoRows } from './samo.parser'
+import { asksForCaptcha, parseSamoRows } from './samo.parser'
 import { mapSamoRow } from './samo.map'
 import { catalogHotelCodes, parseHotelCatalog, parseTowns } from './samo.catalog'
 import type { ISamoHotelPlace, ISamoTown } from './samo.catalog'
@@ -446,6 +446,8 @@ export abstract class SamoSupplier extends BaseSupplier<SamoQuery, SamoRow> {
   }
 
   protected parse(payload: string): SamoRow[] {
+    if (asksForCaptcha(payload)) throw new Error('supplier asked for a captcha')
+
     return parseSamoRows(payload)
   }
 

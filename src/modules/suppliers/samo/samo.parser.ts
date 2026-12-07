@@ -28,6 +28,16 @@ const departureOf = (tr: ReturnType<typeof parseHtml>): string => {
   return /^\d{1,2}:\d{2}$/.test(time) ? time : ''
 }
 
+/**
+ * SAMO answers a search with its captcha dialog instead of results once an
+ * operator decides the caller asks too often (Kompas Tour, December 2026).
+ * That page has no result rows, so without this check it reads as «no tours»
+ * and a re-check would call a tour sold out.
+ */
+export function asksForCaptcha(payload: string): boolean {
+  return /captchaForm|captcha-form/.test(payload)
+}
+
 export function parseSamoRows(payload: string): SamoRow[] {
   if (!payload.trim()) return []
 
