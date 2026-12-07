@@ -33,6 +33,9 @@ export interface SearchFilters {
   hotels: string[]
   /** The operator's own hotel codes. Set by the offer re-check, which already knows the code; the operator then skips the lookup by hotel name. */
   hotelCodes?: string[]
+  /** The operator's own room and meal codes: the offer re-check's second look for one exact room. */
+  roomCodes?: string[]
+  mealCodes?: string[]
   areas?: string[]
   priceMin?: number
   priceMax?: number
