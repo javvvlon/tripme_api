@@ -56,12 +56,3 @@ describe('searchCacheKey with operator hotel codes', () => {
       .not.toBe(searchCacheKey('kompastour', { ...base, filters: { ...base.filters, hotelCodes: ['50530'] } }, 1))
   })
 })
-
-describe('searchCacheKey with operator room and meal codes', () => {
-  it('gives the exact-room look its own key', () => {
-    const hotel = { ...base, filters: { ...base.filters, hotelCodes: ['35770'] } }
-    const room = { ...hotel, filters: { ...hotel.filters, roomCodes: ['87418'], mealCodes: ['8'] } }
-
-    expect(searchCacheKey('kompastour', room, 1)).not.toBe(searchCacheKey('kompastour', hotel, 1))
-  })
-})

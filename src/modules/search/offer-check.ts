@@ -60,32 +60,6 @@ export function pinOfferHotel(criteria: SearchCriteria, ref: IOfferRef): SearchC
   return { ...criteria, filters: { ...criteria.filters, hotels: [], hotelCodes: [ref.hotel] } }
 }
 
-/**
- * The second look for one exact room. SAMO searches return the cheapest room
- * per hotel and meal, so when two rooms cost the same the hotel-wide answer
- * can carry the other one; asking for the offer's own room and meal settles
- * whether it is still on sale. Null when the id names neither.
- */
-export function pinOfferRoom(criteria: SearchCriteria, ref: IOfferRef): SearchCriteria | null {
-  if (!ref.room && !ref.meal) return null
-
-  return {
-    ...criteria,
-    filters: {
-      ...criteria.filters,
-      ...(ref.room ? { roomCodes: [ref.room] } : {}),
-      ...(ref.meal ? { mealCodes: [ref.meal] } : {}),
-    },
-  }
-}
-
-/** Offers of both looks, each id once, the hotel-wide ones first. */
-export function mergeOffers<T extends { id: string }>(first: T[], second: T[]): T[] {
-  const ids = new Set(first.map(offer => offer.id))
-
-  return [...first, ...second.filter(offer => !ids.has(offer.id))]
-}
-
 const sums = (offer: IOffer): number | null => offer.price.uzs?.amount ?? null
 
 export function variantsOf(ref: IOfferRef, offers: IOffer[]): IOffer[] {

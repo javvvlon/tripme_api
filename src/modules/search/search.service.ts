@@ -19,7 +19,7 @@ import { cheapestOnSale } from './sale'
 import { hotelKey, hotelLabel, matchesHotel } from './hotel-key'
 import { resortTowns } from './areas'
 import { withKnownStars } from './stars'
-import { judgeOffer, mergeOffers, parseOfferId, pinOfferHotel, pinOfferRoom } from './offer-check'
+import { judgeOffer, parseOfferId, pinOfferHotel } from './offer-check'
 import type { IOfferCheck, IOfferRef } from './offer-check'
 import { EMPTY_DETAILS, presentDetails } from './offer-details'
 import type { IClientOfferDetails, ISupplierOfferDetails } from './contracts/details'
@@ -37,8 +37,6 @@ export interface IHotelSuggestion {
 /**
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
  */
-const wrapId = (offer: Offer): { id: string, offer: Offer } => ({ id: offer.get('id'), offer })
-
 export interface SearchPage {
   offers: Offer[]
   statuses: SupplierStatus[]
@@ -306,39 +304,18 @@ export class SearchService {
     }), ref)
   }
 
-  /**
-   * Live offers of the offer's hotel from its operator. When the operator
-   * answered in full but the exact offer is missing, one more look pinned to
-   * its room and meal tells a sold-out room from a same-price twin.
-   */
-  private async liveOffers(ref: IOfferRef, query: SearchQueryDto): Promise<{ offers: Offer[], status: SupplierStatus | undefined }> {
-    const criteria = this.offerCriteria(ref, query)
-    const page = await this.fetchPage(criteria, 1)
-    const status = page.statuses.find(item => item.supplier.id === ref.supplier)
-    const exact = pinOfferRoom(criteria, ref)
-
-    if (!exact || status?.state !== SupplierState.Done || page.offers.some(item => item.get('id') === ref.id)) {
-      return { offers: page.offers, status }
-    }
-
-    const second = await this.fetchPage(exact, 1)
-    const settled = second.statuses.find(item => item.supplier.id === ref.supplier)
-    const offers = mergeOffers(page.offers.map(wrapId), second.offers.map(wrapId)).map(item => item.offer)
-
-    return { offers, status: settled?.state === SupplierState.Done ? status : settled }
-  }
-
   async offer(query: SearchQueryDto): Promise<IOfferCheck> {
     const ref = parseOfferId(query.id)
 
     if (!ref) throw new BadRequestException('unknown offer')
 
     const seen = Number(query.seen)
-    const { offers, status } = await this.liveOffers(ref, query)
+    const page = await this.fetchPage(this.offerCriteria(ref, query), 1)
+    const status = page.statuses.find(item => item.supplier.id === ref.supplier)
 
     return judgeOffer(
       ref,
-      offers.map(offer => offer.toObject()),
+      page.offers.map(offer => offer.toObject()),
       status,
       Number.isFinite(seen) && seen > 0 ? seen : null,
       status?.checkedAt ?? null,
@@ -350,8 +327,8 @@ export class SearchService {
 
     if (!ref) throw new BadRequestException('unknown offer')
 
-    const { offers } = await this.liveOffers(ref, query)
-    const offer = offers.find(item => item.get('id') === ref.id)?.payload()
+    const page = await this.fetchPage(this.offerCriteria(ref, query), 1)
+    const offer = page.offers.find(item => item.get('id') === ref.id)?.payload()
 
     if (!offer) return presentDetails(EMPTY_DETAILS, { departureTime: null } as IOffer, [])
 

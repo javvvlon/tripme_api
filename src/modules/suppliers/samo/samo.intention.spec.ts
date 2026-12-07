@@ -50,21 +50,3 @@ describe('samo search request', () => {
     expect(params.COSTMAX).toBeUndefined()
   })
 })
-
-describe('samo search request pinned to one offer', () => {
-  it('searches any room and meal unless codes are given', () => {
-    const params = request(null)
-
-    expect([params.ROOMS_ANY, params.ROOMS, params.MEALS_ANY, params.MEALS]).toEqual(['1', '', '1', ''])
-  })
-
-  it('sends the offer\'s own room and meal codes', () => {
-    const base = criteria()
-    const pinned: SearchCriteria = { ...base, filters: { ...base.filters, hotels: ['35770'], roomCodes: ['87418'], mealCodes: ['8'] } }
-    const params = new SamoSearchIntention({ townFrom: '1', state: '2' }, 1).toRequest(pinned) as Record<string, string>
-
-    expect([params.HOTELS_ANY, params.HOTELS]).toEqual(['0', '35770'])
-    expect([params.ROOMS_ANY, params.ROOMS]).toEqual(['0', '87418'])
-    expect([params.MEALS_ANY, params.MEALS]).toEqual(['0', '8'])
-  })
-})

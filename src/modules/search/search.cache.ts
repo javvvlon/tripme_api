@@ -24,8 +24,6 @@ export function searchCacheKey(supplierId: string, criteria: SearchCriteria, pag
     currency: criteria.currency,
     hotels: [...criteria.filters.hotels].sort(),
     ...(criteria.filters.hotelCodes?.length ? { hotelCodes: [...criteria.filters.hotelCodes].sort() } : {}),
-    ...(criteria.filters.roomCodes?.length ? { roomCodes: [...criteria.filters.roomCodes].sort() } : {}),
-    ...(criteria.filters.mealCodes?.length ? { mealCodes: [...criteria.filters.mealCodes].sort() } : {}),
     priceMin: criteria.filters.priceMin ?? null,
     priceMax: criteria.filters.priceMax ?? null,
     ...(criteria.filters.areas?.length ? { areas: [...criteria.filters.areas].sort() } : {}),

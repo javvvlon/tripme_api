@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { Availability, SupplierState } from './contracts/search'
 import type { SupplierStatus } from './contracts/search'
 import type { IOffer } from './models/Offer'
-import { judgeOffer, mergeOffers, parseOfferId, pinOfferHotel, pinOfferRoom, variantsOf } from './offer-check'
+import { judgeOffer, parseOfferId, pinOfferHotel, variantsOf } from './offer-check'
 import type { SearchCriteria } from './contracts/search'
 
 /**
@@ -125,55 +125,5 @@ describe('pinOfferHotel', () => {
     expect(pinned.filters.suppliers).toEqual(['kompastour'])
     expect(criteria.filters.hotels).toEqual(['orbicityofficialapartment'])
     expect(criteria.filters.hotelCodes).toBeUndefined()
-  })
-})
-
-describe('pinOfferRoom', () => {
-  const criteria = pinOfferHotel({
-    from: 'tashkent',
-    to: 'georgia',
-    dateFrom: '2026-12-15',
-    dateTo: '2026-12-15',
-    nightsFrom: 7,
-    nightsTo: 7,
-    adults: 2,
-    childrenAges: [],
-    currency: 'USD',
-    filters: { stars: [], meals: [], resorts: [], hotels: [], suppliers: ['kompastour'] },
-  }, parseOfferId('kompastour:35770:20261215:7:8:87418:2899')!)
-
-  it('asks for the exact room and meal on top of the hotel', () => {
-    const exact = pinOfferRoom(criteria, parseOfferId('kompastour:35770:20261215:7:8:87418:2899')!)!
-
-    expect(exact.filters.hotelCodes).toEqual(['35770'])
-    expect(exact.filters.roomCodes).toEqual(['87418'])
-    expect(exact.filters.mealCodes).toEqual(['8'])
-  })
-
-  it('pins only the codes the id carries', () => {
-    expect(pinOfferRoom(criteria, parseOfferId('kazunion:10767:20261220:7:::')!)).toBeNull()
-
-    const roomOnly = pinOfferRoom(criteria, parseOfferId('kazunion:10767:20261220:7::55:')!)!
-
-    expect(roomOnly.filters.roomCodes).toEqual(['55'])
-    expect(roomOnly.filters.mealCodes).toBeUndefined()
-  })
-})
-
-describe('mergeOffers', () => {
-  it('adds the exact room once, after the hotel-wide offers', () => {
-    const twin = { id: 'kompastour:35770:20261215:7:8:69559:2899' }
-    const mine = { id: 'kompastour:35770:20261215:7:8:87418:2899' }
-
-    expect(mergeOffers([twin], [mine, twin])).toEqual([twin, mine])
-  })
-
-  it('lets judgeOffer find a room the hotel-wide answer left out', () => {
-    const ref = parseOfferId(ID)!
-    const twinId = ID.replace(/:1683:/, ':9999:')
-    const done: SupplierStatus = { supplier: { id: 'easybooking', name: 'Operator' }, state: SupplierState.Done, offers: 1, tookMs: 10 }
-
-    expect(judgeOffer(ref, [offer(twinId, 100)], done, null, null).state).toBe('gone')
-    expect(judgeOffer(ref, mergeOffers([offer(twinId, 100)], [offer(ID, 100)]), done, null, null).state).toBe('same')
   })
 })
