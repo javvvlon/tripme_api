@@ -4,6 +4,7 @@ import { RolesGuard } from '~/modules/auth/guards/roles.guard'
 import { CurrentUser, Roles } from '~/modules/auth/decorators'
 import { AGENT_ROLES, UserRole } from '~/modules/auth/contracts/auth'
 import { PointsService } from './points.service'
+import { pointsEnabled } from './points.switch'
 import type { IAccessTokenClaims } from '~/modules/auth/contracts/auth'
 import type { ITierInput } from './points.service'
 
@@ -20,7 +21,7 @@ export class PointsController {
   async overview() {
     const [tiers, rates] = await Promise.all([this.points.tiers(), this.points.rates()])
 
-    return { tiers, rates }
+    return { enabled: pointsEnabled(), tiers, rates }
   }
 
   @Put('rates')
@@ -79,6 +80,15 @@ export class AccountPointsController {
       this.points.tiers(),
     ])
 
-    return { summary, history, tiers }
+    return { enabled: pointsEnabled(), summary, history, tiers }
+  }
+}
+
+/** Public: whether TripMe Points run at all, so the site and the app can hide them (MAR-STD-002 §1.4). */
+@Controller('points')
+export class PointsStatusController {
+  @Get('status')
+  status() {
+    return { enabled: pointsEnabled() }
   }
 }

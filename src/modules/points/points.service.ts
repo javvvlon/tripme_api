@@ -11,6 +11,7 @@ import {
 } from './points.entities'
 import type { PointsCurrency, PointsRates } from './points.entities'
 import { ORDER_PREFIX, reference } from '~/shared/helpers/reference'
+import { assertPointsEnabled, pointsEnabled } from './points.switch'
 
 /**
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
@@ -48,6 +49,7 @@ export interface IPointsTransactionPayload {
 }
 
 export interface ICustomerPoints {
+  enabled: boolean
   user: { id: string, name: string, email: string }
   summary: IPointsSummary
   history: IPointsTransactionPayload[]
@@ -210,6 +212,7 @@ export class PointsService {
     const [summary, history] = await Promise.all([this.summary(userId), this.history(userId)])
 
     return {
+      enabled: pointsEnabled(),
       user: {
         id: user.id,
         name: [user.firstName, user.lastName].filter(Boolean).join(' '),
@@ -221,6 +224,8 @@ export class PointsService {
   }
 
   async adjust(userId: string, delta: number, note: string, actorId: string | null): Promise<ICustomerPoints> {
+    assertPointsEnabled()
+
     const amount = Math.trunc(Number(delta))
 
     if (!Number.isFinite(amount) || amount === 0) throw new BadRequestException('An adjustment needs a non-zero amount')
@@ -246,6 +251,8 @@ export class PointsService {
   }
 
   async awardFor(order: OrderEntity, manager?: EntityManager): Promise<number> {
+    if (!pointsEnabled()) return 0
+
     const leads = manager ? manager.getRepository(LeadEntity) : this.leads
     const transactions = manager ? manager.getRepository(PointsTransactionEntity) : this.transactions
 

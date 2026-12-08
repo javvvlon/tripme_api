@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest'
-import { pointsFor, resolveTier } from './points.service'
+import { afterEach, describe, expect, it } from 'vitest'
+import { PointsService, pointsFor, resolveTier } from './points.service'
+import { assertPointsEnabled, pointsEnabled } from './points.switch'
+import type { OrderEntity } from '~/modules/orders/order.entity'
 import { DEFAULT_RATES } from './points.entities'
 
 /**
@@ -40,5 +42,32 @@ describe('pointsFor', () => {
   it('gives nothing for an unpriced order or an unknown currency', () => {
     expect(pointsFor(null, 'USD', DEFAULT_RATES)).toBe(0)
     expect(pointsFor(1000, 'GBP', DEFAULT_RATES)).toBe(0)
+  })
+})
+
+describe('the POINTS_ENABLED switch (MAR-STD-002 §1.4)', () => {
+  afterEach(() => { delete process.env.POINTS_ENABLED })
+
+  const untouchable = new Proxy({}, { get: () => { throw new Error('no database work while Points are off') } })
+  const service = () => new PointsService(...(Array.from({ length: 6 }, () => untouchable) as ConstructorParameters<typeof PointsService>))
+  const order = { id: 'o1', leadId: 'l1', priceAmount: '1000', priceCurrency: 'USD' } as unknown as OrderEntity
+
+  it('is off unless set to 1', () => {
+    expect(pointsEnabled()).toBe(false)
+    process.env.POINTS_ENABLED = '0'
+    expect(pointsEnabled()).toBe(false)
+    process.env.POINTS_ENABLED = ' 1 '
+    expect(pointsEnabled()).toBe(true)
+    process.env.POINTS_ENABLED = 'true'
+    expect(pointsEnabled()).toBe(true)
+  })
+
+  it('awards nothing for a completed order while off', async () => {
+    await expect(service().awardFor(order)).resolves.toBe(0)
+  })
+
+  it('refuses manual adjustments while off', async () => {
+    expect(() => assertPointsEnabled()).toThrow('TripMe Points are switched off')
+    await expect(service().adjust('u1', 500, '', null)).rejects.toMatchObject({ response: { code: 'points_disabled' } })
   })
 })

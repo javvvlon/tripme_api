@@ -4,7 +4,7 @@ import { AuthModule } from '~/modules/auth/auth.module'
 import { UserEntity } from '~/modules/auth/entities'
 import { LeadEntity } from '~/modules/leads/lead.entity'
 import { OrderEntity } from '~/modules/orders/order.entity'
-import { AccountPointsController, PointsController } from './points.controller'
+import { AccountPointsController, PointsController, PointsStatusController } from './points.controller'
 import { PointsService } from './points.service'
 import { PointsSettingsEntity, PointsTierEntity, PointsTransactionEntity } from './points.entities'
 
@@ -19,7 +19,7 @@ import { PointsSettingsEntity, PointsTierEntity, PointsTransactionEntity } from 
       OrderEntity, LeadEntity, UserEntity,
     ]),
   ],
-  controllers: [PointsController, AccountPointsController],
+  controllers: [PointsController, AccountPointsController, PointsStatusController],
   providers: [PointsService],
   exports: [PointsService],
 })
