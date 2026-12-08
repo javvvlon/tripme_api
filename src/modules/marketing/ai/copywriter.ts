@@ -3,6 +3,7 @@ import { TRUTH_RULES } from '~/shared/ai/truth'
 import { destinationOf, isHot, resortsOf } from '../marketing.rules'
 import { AD_ANGLES } from '../selection.entity'
 import type { AdAngle, AdLanguage, IAdCopy, IAdTour } from '../selection.entity'
+import { UZBEK_WRITING } from '../../../shared/helpers/uzbek'
 
 /**
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
@@ -29,6 +30,7 @@ export const DEFAULT_VOICE = [
   '— Без клише турагентств: «райский отдых», «незабываемые впечатления», «путёвки по супер цене».',
   '',
   'Узбекский — только латиница, обращение на «siz», тот же спокойный экспертный тон.',
+  UZBEK_WRITING,
   '',
   'Как выглядят наши посты в Telegram-канале @tripmeuz (структуру и цифры добавляет система, ты пишешь только слова):',
   '— Заголовок капсом: направление и суть подборки, например «ШРИ-ЛАНКА: ПОДБОРКА ПРЕМИАЛЬНЫХ ОТЕЛЕЙ».',
@@ -45,9 +47,9 @@ export const DEFAULT_FOOTER: Record<AdLanguage, string> = {
     'Оплата — в сумах по курсу туроператора на день оплаты.',
   ].join('\n'),
   uz: [
-    'Tur narxiga kiradi: aviaparvoz, yashash, ovqatlanish, transfer, sug‘urta.',
+    'Tur narxiga kiradi: aviaparvoz, yashash, ovqatlanish, transfer, sugʻurta.',
     'Bron qilish: @tripmeuz • tripme.uz',
-    'To‘lov so‘mda, to‘lov kunidagi turoperator kursi bo‘yicha.',
+    'Toʻlov soʻmda, toʻlov kunidagi turoperator kursi boʻyicha.',
   ].join('\n'),
 }
 
@@ -153,20 +155,20 @@ const FALLBACK: Record<AdLanguage, Record<AdAngle, Fallback>> = {
     compare: facts => (facts.own
       ? { kicker: 'TripMe taklifi', intro: 'Tushunarli narx va kerakli hamma narsa paketga kiritilgan turni tayyorladik. TripMe menejeri savollarga javob berib, bron qiladi.', cta: 'Turni tanlash' }
       : {
-          kicker: 'TripMe to‘plami',
-          intro: 'Barcha turoperatorlar narxlarini solishtirib, eng yaxshi variantlarni bitta to‘plamga jamladik. TripMe menejeri joylarni tekshirib, bron qiladi.',
+          kicker: 'TripMe toʻplami',
+          intro: 'Barcha turoperatorlar narxlarini solishtirib, eng yaxshi variantlarni bitta toʻplamga jamladik. TripMe menejeri joylarni tekshirib, bron qiladi.',
           cta: 'Turni tanlash',
         }),
     escape: () => ({
       kicker: 'Dam olish vaqti',
-      intro: 'Parvoz, mehmonxona va transfer — bitta narxda. Mehmonxonani tanlang, qolganini TripMe o‘z zimmasiga oladi.',
-      cta: 'Mehmonxonalarni ko‘rish',
+      intro: 'Parvoz, mehmonxona va transfer — bitta narxda. Mehmonxonani tanlang, qolganini TripMe oʻz zimmasiga oladi.',
+      cta: 'Mehmonxonalarni koʻrish',
     }),
     timing: facts => facts.hot
       ? { kicker: 'Yaqin parvozlar', intro: 'Parvozlar yaqin kunlarda. Turoperatorda joylarni tekshirib, bronni tezda tasdiqlaymiz.', cta: 'Bron qilish' }
-      : { kicker: 'Oldindan rejalang', intro: 'Sanalar, mehmonxonalar va barcha turoperatorlar narxlari — bitta to‘plamda. Oldindan bron qiling va safarga xotirjam tayyorlaning.', cta: 'Bron qilish' },
+      : { kicker: 'Oldindan rejalang', intro: 'Sanalar, mehmonxonalar va barcha turoperatorlar narxlari — bitta toʻplamda. Oldindan bron qiling va safarga xotirjam tayyorlaning.', cta: 'Bron qilish' },
     care: () => ({
-      kicker: 'TripMe g‘amxo‘rligi',
+      kicker: 'TripMe gʻamxoʻrligi',
       intro: 'TripMe menejeri har bir bosqichda aloqada: mehmonxona tanlashda yordam beradi, joylarni tekshiradi va bron qiladi.',
       cta: 'Menejerga yozish',
     }),

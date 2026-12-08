@@ -10,8 +10,17 @@ describe('messages', () => {
   it('fills the template in the client language', () => {
     expect(messageText('order_confirmed', 'uz', { ref: 'ORD-2026-1002', link: 'https://tripme.uz/x' })).toEqual({
       subject: 'ORD-2026-1002 buyurtma tasdiqlandi',
-      text: 'ORD-2026-1002 buyurtma bo\'yicha bron tasdiqlandi. Batafsil: https://tripme.uz/x',
+      text: 'ORD-2026-1002 buyurtma boʻyicha bron tasdiqlandi. Batafsil: https://tripme.uz/x',
     })
+  })
+
+  it('writes oʻ / gʻ in Uzbek emails and chat but keeps the approved ASCII apostrophe in SMS', () => {
+    const params = { code: '123456', ref: 'ORD-2026-1002', amount: '500 000' }
+
+    expect(messageText('delete_code', 'uz', params).text).toBe('TripMe ilovasida hisobni oʻchirish kodi: 123456')
+    expect(threadText('order_cancelled', 'uz', params)).toContain('menejer bilan bogʻlaning')
+    expect(smsText('delete_code', 'uz', params)).toBe('TripMe ilovasida hisobni o\'chirish kodi: 123456')
+    expect(smsText('sign_code', 'uz', params)).toContain('500 000 so\'m')
   })
 
   it('drops the link sentence for messages shown inside the account', () => {

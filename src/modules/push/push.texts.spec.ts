@@ -75,8 +75,8 @@ describe('push texts', () => {
 
   it('keeps Latin texts free of Cyrillic place names', () => {
     expect(pushText('balance_reminder', 'uz', FULL)).toEqual({
-      title: 'Qoldiqni to‘lashga bir hafta qoldi',
-      body: 'ORD-2026-0042 buyurtma bo‘yicha sayohat. Qoldiqni 8-dekabrgacha to‘lash kerak.',
+      title: 'Qoldiqni toʻlashga bir hafta qoldi',
+      body: 'ORD-2026-0042 buyurtma boʻyicha sayohat. Qoldiqni 8-dekabrgacha toʻlash kerak.',
     })
     expect(pushText('balance_reminder', 'en', { ...FULL, place: 'Dubai', days: 3 })).toEqual({
       title: 'Balance due in 3 days',
@@ -95,7 +95,7 @@ describe('push texts', () => {
 
   it('formats money like the site and dates like the app', () => {
     expect(amountText(4152900, 'ru')).toBe(sumText(4152900))
-    expect(amountText(4152900, 'uz')).toBe('4 152 900 so‘m')
+    expect(amountText(4152900, 'uz')).toBe('4 152 900 soʻm')
     expect(amountText(4152900, 'en')).toBe('4 152 900 UZS')
     expect(dateText('2027-01-03', 'ru')).toBe('3 января')
     expect(dateText('2027-01-03', 'uz')).toBe('3-yanvar')

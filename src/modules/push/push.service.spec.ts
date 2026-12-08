@@ -212,7 +212,7 @@ describe('sending', () => {
         tm: { screen: 'trip', order_id: ORDER },
       },
       {
-        aps: { alert: { title: 'Bron tasdiqlandi', body: 'ORD-2026-0042 buyurtma bo‘yicha sayohat tasdiqlandi. Tafsilotlar sayohat sahifasida.' }, sound: 'default' },
+        aps: { alert: { title: 'Bron tasdiqlandi', body: 'ORD-2026-0042 buyurtma boʻyicha sayohat tasdiqlandi. Tafsilotlar sayohat sahifasida.' }, sound: 'default' },
         tm: { screen: 'trip', order_id: ORDER },
       },
     ])

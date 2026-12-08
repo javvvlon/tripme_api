@@ -13,7 +13,7 @@
         },
         {
           "locale": "uz",
-          "title": "Yonayotgan yo‘nalishlar"
+          "title": "Yonayotgan yoʻnalishlar"
         },
         {
           "locale": "en",
@@ -107,7 +107,7 @@
             {
               "locale": "uz",
               "title": "Turkiya",
-              "description": "Antaliya va Istanbul yil bo‘yi"
+              "description": "Antaliya va Istanbul yil boʻyi"
             },
             {
               "locale": "en",
@@ -204,7 +204,7 @@
             },
             {
               "locale": "uz",
-              "title": "Everglades bo‘ylab aerokema",
+              "title": "Everglades boʻylab aerokema",
               "description": "Florida, AQSH"
             },
             {
@@ -227,7 +227,7 @@
             },
             {
               "locale": "uz",
-              "title": "Zumrad ko‘rfazida kayak",
+              "title": "Zumrad koʻrfazida kayak",
               "description": "Arizona, AQSH"
             },
             {

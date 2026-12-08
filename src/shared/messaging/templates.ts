@@ -1,3 +1,5 @@
+import { uzLetters } from '../helpers/uzbek'
+
 /**
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
  */
@@ -92,10 +94,13 @@ const fill = (template: string, params: Params): string =>
 
 const localeOf = (locale: string): Locale => (['ru', 'uz', 'en'].includes(locale) ? locale : 'ru') as Locale
 
+/** Uzbek texts keep ASCII ' in the source because SMS must match the Eskiz templates; emails and the chat get oʻ / gʻ. */
+const written = (text: string, locale: string): string => (localeOf(locale) === 'uz' ? uzLetters(text) : text)
+
 export function messageText(kind: MessageKind, locale: string, params: Params = {}): { subject: string, text: string } {
   const [subject, text] = TEXTS[localeOf(locale)][kind]
 
-  return { subject: fill(subject, params), text: fill(text, params) }
+  return { subject: written(fill(subject, params), locale), text: written(fill(text, params), locale) }
 }
 
 export function smsText(kind: MessageKind, locale: string, params: Params = {}): string {
@@ -106,5 +111,5 @@ export function threadText(kind: MessageKind, locale: string, params: Params = {
   const texts = TEXTS[(['ru', 'uz', 'en'].includes(locale) ? locale : 'ru') as Locale]
   const withoutLink = texts[kind][1].replace(/\s*[^.!?]*\{link\}[^.!?]*[.!?]?/, '').trim()
 
-  return fill(withoutLink || `${texts[kind][0]}.`, params)
+  return written(fill(withoutLink || `${texts[kind][0]}.`, params), locale)
 }

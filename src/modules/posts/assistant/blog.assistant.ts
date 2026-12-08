@@ -1,6 +1,7 @@
 import { transcriptOf, withoutEmoji } from '~/shared/ai/chat'
 import type { IChatTurn } from '~/shared/ai/chat'
 import { TRUTH_RULES } from '~/shared/ai/truth'
+import { UZBEK_WRITING } from '../../../shared/helpers/uzbek'
 
 /**
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
@@ -82,6 +83,7 @@ export const BLOG_RULES = [
   '- badge_label: one short word for the card badge in each language, e.g. Гид, Чек-лист, Идеи, Маршрут, Выходные, Советы, Выгодно.',
   '- slug: lowercase English words joined with hyphens, up to 60 characters.',
   '- Write ru, uz (Latin script) and en versions with the same structure. Uzbek and English are faithful versions, not word-for-word translations.',
+  `- ${UZBEK_WRITING}`,
   `- images: up to ${MAX_IMAGES} pictures when they help. When the staff member asks for illustrations, pictures or photos, plan one picture per section, up to ${MAX_IMAGES * 2}. section: the 1-based number of the "## " section the picture belongs to, or 0 for the cover only. keywords: two or three short place names in Russian and English to search the photo library (e.g. "Регистан", "Registan", "Самарканд"). caption: a short caption per language. prompt: an English description of a realistic travel photo of that place, without text, logos or close-up faces.`,
 ].join('\n')
 

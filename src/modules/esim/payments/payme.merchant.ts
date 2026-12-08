@@ -35,34 +35,34 @@ interface IPaymeMessage {
 
 const MESSAGES: Record<PaymeError, IPaymeMessage> = {
   [PaymeError.Internal]: { ru: 'Системная ошибка', uz: 'Tizim xatosi', en: 'System error' },
-  [PaymeError.InvalidRequest]: { ru: 'Неверный RPC-запрос', uz: 'Noto‘g‘ri RPC so‘rov', en: 'Invalid RPC request' },
+  [PaymeError.InvalidRequest]: { ru: 'Неверный RPC-запрос', uz: 'Notoʻgʻri RPC soʻrov', en: 'Invalid RPC request' },
   [PaymeError.MethodNotFound]: { ru: 'Метод не найден', uz: 'Usul topilmadi', en: 'Method not found' },
   [PaymeError.Unauthorized]: {
     ru: 'Недостаточно привилегий для выполнения метода',
     uz: 'Usulni bajarish uchun huquqlar yetarli emas',
     en: 'Insufficient privileges to perform the method',
   },
-  [PaymeError.WrongAmount]: { ru: 'Неверная сумма', uz: 'Noto‘g‘ri summa', en: 'Incorrect amount' },
+  [PaymeError.WrongAmount]: { ru: 'Неверная сумма', uz: 'Notoʻgʻri summa', en: 'Incorrect amount' },
   [PaymeError.TransactionNotFound]: { ru: 'Транзакция не найдена', uz: 'Tranzaksiya topilmadi', en: 'Transaction not found' },
   [PaymeError.CannotCancel]: {
     ru: 'Невозможно отменить транзакцию: eSIM уже выдана',
-    uz: 'Tranzaksiyani bekor qilib bo‘lmaydi: eSIM allaqachon berilgan',
+    uz: 'Tranzaksiyani bekor qilib boʻlmaydi: eSIM allaqachon berilgan',
     en: 'The transaction cannot be cancelled: the eSIM has been delivered',
   },
   [PaymeError.CannotPerform]: {
     ru: 'Невозможно выполнить данную операцию',
-    uz: 'Ushbu amalni bajarib bo‘lmaydi',
+    uz: 'Ushbu amalni bajarib boʻlmaydi',
     en: 'Unable to perform this operation',
   },
   [PaymeError.OrderNotFound]: { ru: 'Заказ не найден', uz: 'Buyurtma topilmadi', en: 'Order not found' },
   [PaymeError.OrderNotPayable]: {
     ru: 'Заказ не ожидает оплаты',
-    uz: 'Buyurtma to‘lovni kutmayapti',
+    uz: 'Buyurtma toʻlovni kutmayapti',
     en: 'The order is not awaiting payment',
   },
   [PaymeError.OrderBusy]: {
     ru: 'Заказ уже оплачивается другой транзакцией',
-    uz: 'Buyurtma boshqa tranzaksiya orqali to‘lanmoqda',
+    uz: 'Buyurtma boshqa tranzaksiya orqali toʻlanmoqda',
     en: 'The order is being paid by another transaction',
   },
 }
