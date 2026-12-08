@@ -88,9 +88,18 @@ describe('picking tours for a selection', () => {
     expect(titleOf(toursOf([trip()]))).toBe('ОАЭ')
   })
 
-  it('calls it hot only when every tour leaves within ten days', () => {
-    expect(isHot(toursOf([trip({ check_in: '2026-10-25' })]), '2026-10-20')).toBe(true)
-    expect(isHot(toursOf([trip({ check_in: '2026-10-25' }), trip({ offer_id: 'b', check_in: '2026-11-25' })]), '2026-10-20')).toBe(false)
+  it('calls it hot only when the operator flagged every tour, whatever the departure date', () => {
+    expect(isHot(toursOf([trip({ check_in: '2026-10-21' })]))).toBe(false)
+    expect(isHot(toursOf([trip({ programme: 'СПО Горящие туры ОАЭ' })]))).toBe(true)
+    expect(isHot(toursOf([trip({ old_price: 1299 })]))).toBe(true)
+    expect(isHot(toursOf([trip({ fare: 'PROMO' }), trip({ offer_id: 'b' })]))).toBe(false)
+    expect(isHot(toursOf([trip({ fare: 'PROMO', availability: 'stopped' })]))).toBe(false)
+  })
+
+  it('takes the flag from the operator data, not from what the client sent', () => {
+    expect(tourOf(trip({ hot: true }))?.hot).toBeUndefined()
+    expect(tourOf(trip({ old_price: 999 }))?.hot).toBeUndefined()
+    expect(tourOf(trip({ programme: 'Акция: раннее бронирование' }))?.hot).toBe(true)
   })
 
   it('makes short public codes', () => {
@@ -107,7 +116,7 @@ describe('picking tours for a selection', () => {
 })
 
 describe('AI copy', () => {
-  const facts = factsOf(toursOf([trip()]), '2026-10-20')
+  const facts = factsOf(toursOf([trip()]))
   const fallback = fallbackCopy(facts, 'ru')
 
   it('takes clean model copy', () => {
@@ -169,6 +178,13 @@ describe('re-checking prices', () => {
     expect(judge(tour, offer({ availability: Availability.Stopped }), done).check_state).toBe('gone')
   })
 
+  it('keeps the operator\'s promo flag in step with the live offer', () => {
+    const promo = judge(tour, offer({ programme: 'SPO Dubai' }), done)
+
+    expect(promo.hot).toBe(true)
+    expect(judge(promo, offer(), done).hot).toBeUndefined()
+  })
+
   it('does not call a tour gone when the operator failed to answer', () => {
     const failed: SupplierStatus[] = [{ ...done[0], state: SupplierState.Failed }]
 
@@ -191,7 +207,7 @@ describe('the public view', () => {
 })
 
 describe('brand voice and versions', () => {
-  const facts = factsOf(toursOf([trip()]), '2026-10-20')
+  const facts = factsOf(toursOf([trip()]))
 
   it('keeps every field free of emoji, as the zero-emoji policy asks', () => {
     const copy = cleanCopy({ kicker: 'Подборка', headline: 'Дубай ✨', intro: 'Тёплый город 🌴', cta: 'Выбрать 👉' }, fallbackCopy(facts, 'ru'))

@@ -97,12 +97,12 @@ export interface ICopyFacts {
   own: boolean
 }
 
-export function factsOf(tours: IAdTour[], today: string): ICopyFacts {
+export function factsOf(tours: IAdTour[]): ICopyFacts {
   return {
     destination: destinationOf(tours),
     resorts: resortsOf(tours),
     departure: String(tours[0]?.route_from ?? ''),
-    hot: isHot(tours, today),
+    hot: isHot(tours),
     party: { adults: tours[0]?.adults ?? 2, children: tours[0]?.children ?? 0 },
     hotels: tours.map(tour => ({
       name: tour.hotel_name,

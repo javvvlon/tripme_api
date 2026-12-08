@@ -218,7 +218,7 @@ export class MarketingService {
   }
 
   private async make(tours: IAdTour[], title: string, actorId: string, intake: IAdIntake | null, includes: AdInclude[] = []): Promise<string> {
-    const facts = factsOf(tours, today())
+    const facts = factsOf(tours)
     const settings = await this.stored()
     const copy = Object.fromEntries(AD_LANGUAGES.map(language => [language, fallbackCopy(facts, language)]))
     const variants = Object.fromEntries(AD_LANGUAGES.map(language => [language, fallbackVariants(facts, language)]))
@@ -446,7 +446,7 @@ export class MarketingService {
     const selection = await this.find(id)
     const languages = languagesOf(input.languages)
     const tours = liveTours(selection.tours).length ? liveTours(selection.tours) : selection.tours
-    const facts = factsOf(tours, today())
+    const facts = factsOf(tours)
     const settings = await this.stored()
     const raw = await this.gemini.json<Record<string, unknown>>(systemPrompt(settings.voice), copyPrompt(facts, languages))
     const variants = { ...selection.variants }
@@ -476,7 +476,7 @@ export class MarketingService {
     const saved = await this.templates.find({ where: { archivedAt: IsNull() }, select: { name: true } })
     const raw = await this.gemini.json<{ templates?: unknown }>(templateSystem(stored?.visual ?? ''), templatePrompt({
       destination: destinationOf(selection.tours) || selection.title,
-      hot: isHot(selection.tours, today()),
+      hot: isHot(selection.tours),
       hotels: liveTours(selection.tours).length,
       avoid: saved.map(template => template.name),
     }))

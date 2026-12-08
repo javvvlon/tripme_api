@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { AD_BACKDROPS, AD_BUTTONS, AD_INCLUDES, AD_LANGUAGES, AD_MOODS, AD_STYLES, DEFAULT_DESIGN, POST_STYLES } from './selection.entity'
 import type { AdBackdrop, AdButtons, AdInclude, AdLanguage, AdMood, AdStyle, IAdContact, IAdDesign, IAdLeg, IAdTour, PostStyle } from './selection.entity'
 import { usernameOf } from './telegram.publisher'
-import { isHotDeparture } from '~/modules/search/hot'
+import { isSupplierPromo } from '~/modules/search/hot'
 
 /**
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
@@ -48,7 +48,7 @@ const TEXT_FIELDS: Record<string, number> = {
   post_basis: 16,
 }
 
-const NUMBER_FIELDS = ['hotel_stars', 'price_uzs', 'price_uzs_rate'] as const
+const NUMBER_FIELDS = ['hotel_stars', 'price_uzs', 'price_uzs_rate', 'old_price'] as const
 
 export function newCode(): string {
   const bytes = randomBytes(CODE_LENGTH)
@@ -118,7 +118,20 @@ export function tourOf(raw: unknown): IAdTour | null {
     tour.kid_ages = input.kid_ages.map(Number).filter(age => Number.isInteger(age) && age >= 0 && age < 18).slice(0, tour.children)
   }
 
-  return tour
+  return flagged(tour)
+}
+
+/** Sets `hot` from the operator's own promo signals on the tour, never from what the client sent. */
+export function flagged(tour: IAdTour): IAdTour {
+  const { hot: _sent, ...rest } = tour
+  const promo = isSupplierPromo({
+    programme: typeof tour.programme === 'string' ? tour.programme : null,
+    fare: typeof tour.fare === 'string' ? tour.fare : null,
+    oldPrice: Number(tour.old_price) || null,
+    price: tour.price_amount,
+  })
+
+  return promo ? { ...rest, hot: true } as IAdTour : rest as IAdTour
 }
 
 export const MAX_LEGS = 6
@@ -222,9 +235,9 @@ export function titleOf(tours: IAdTour[]): string {
   return (destinationOf(tours) || tours[0]?.hotel_name || '').slice(0, 120)
 }
 
-export function isHot(tours: IAdTour[], today: string): boolean {
-  return tours.length > 0 && tours.every(tour =>
-    isHotDeparture(tour.check_in, tour.check_state === 'gone' || tour.availability === 'stopped', today))
+/** «Горящий» only when the operator flagged every live tour (STD-PLT-005 §4.3). */
+export function isHot(tours: IAdTour[]): boolean {
+  return tours.length > 0 && tours.every(tour => tour.hot === true && tour.check_state !== 'gone' && tour.availability !== 'stopped')
 }
 
 export const cheapestOf = (tours: IAdTour[]): IAdTour | null =>

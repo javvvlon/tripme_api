@@ -2,6 +2,7 @@ import { Availability, SupplierState } from '~/modules/search/contracts/search'
 import type { SearchCriteria, SupplierStatus } from '~/modules/search/contracts/search'
 import type { IOffer } from '~/modules/search/models/Offer'
 import { hotelKey } from '~/modules/search/hotel-key'
+import { flagged } from './marketing.rules'
 import type { IAdTour } from './selection.entity'
 
 /**
@@ -92,13 +93,15 @@ export function judge(tour: IAdTour, offer: IOffer | null, statuses: SupplierSta
   }
 
   const fresh = Math.round(offer.price.source.amount * 100) / 100
+  const promo = { programme: offer.programme ?? undefined, fare: offer.fare ?? undefined, old_price: offer.oldPrice ?? undefined }
 
   if (Math.abs(fresh - tour.price_amount) < 0.5 && offer.price.source.currency === tour.price_currency) {
-    return { ...tour, check_state: 'same', check_was: null, availability: offer.availability }
+    return flagged({ ...tour, ...promo, check_state: 'same', check_was: null, availability: offer.availability })
   }
 
-  return {
+  return flagged({
     ...tour,
+    ...promo,
     price_amount: fresh,
     price_currency: offer.price.source.currency,
     price_uzs: offer.price.uzs?.amount ?? null,
@@ -107,7 +110,7 @@ export function judge(tour: IAdTour, offer: IOffer | null, statuses: SupplierSta
     availability: offer.availability,
     check_state: 'changed',
     check_was: tour.price_amount,
-  }
+  })
 }
 
 export function settle(tour: IAdTour, today: string): IAdTour | null {

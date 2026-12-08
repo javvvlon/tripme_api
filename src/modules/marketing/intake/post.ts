@@ -4,6 +4,7 @@ import { hotelKey } from '~/modules/search/hotel-key'
 import { MEAL_PLANS } from '~/modules/search/meal-plans'
 import type { IOffer } from '~/modules/search/models/Offer'
 import type { ReferenceItem } from '~/modules/suppliers/dictionary/dictionary.contracts'
+import { flagged } from '../marketing.rules'
 import type { IAdTour } from '../selection.entity'
 
 /**
@@ -335,7 +336,7 @@ export function pickOffer(key: string, hotel: IPostHotel, operator: string, offe
 }
 
 export function tourFromOffer(offer: IOffer & { mealPlan?: string | null }, route: IIntakeRoute): IAdTour {
-  return {
+  return flagged({
     offer_id: offer.id,
     hotel_name: offer.hotelName,
     hotel_stars: offer.hotelStars ?? undefined,
@@ -357,6 +358,7 @@ export function tourFromOffer(offer: IOffer & { mealPlan?: string | null }, rout
     refundable: offer.refundable ?? undefined,
     programme: offer.programme ?? undefined,
     fare: offer.fare ?? undefined,
+    old_price: offer.oldPrice ?? undefined,
     price_amount: Math.round(offer.price.source.amount * 100) / 100,
     price_currency: offer.price.source.currency,
     price_uzs: offer.price.uzs?.amount ?? undefined,
@@ -366,7 +368,7 @@ export function tourFromOffer(offer: IOffer & { mealPlan?: string | null }, rout
     route_to: route.to,
     route_to_label: route.toLabel,
     source: 'search',
-  }
+  })
 }
 
 export function postGap(hotel: IPostHotel, facts: IPostFacts): SkipReason | null {

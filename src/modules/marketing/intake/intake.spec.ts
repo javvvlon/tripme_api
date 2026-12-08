@@ -119,6 +119,13 @@ describe('operator post tours', () => {
     expect(tour).toMatchObject({ offer_id: 'o1', supplier_id: 'kompas', price_amount: 2400, price_uzs: 30_000_000, route_to: 'srilanka', source: 'search', meal_plan: 'BB' })
   })
 
+  it('marks a search tour hot only by the operator\'s promo flag', () => {
+    const route = { from: 'tashkent', to: 'srilanka', toLabel: 'Шри-Ланка' }
+
+    expect(tourFromOffer(offer(), route).hot).toBeUndefined()
+    expect(tourFromOffer(offer({ oldPrice: 2600 }), route)).toMatchObject({ hot: true, old_price: 2600 })
+  })
+
   it('keeps a post price for two people and marks it', () => {
     const hotel = facts().hotels[0]!
     const tour = tourFromPost(hotel, facts(), { from: 'tashkent', to: 'srilanka', toLabel: 'Шри-Ланка' })
