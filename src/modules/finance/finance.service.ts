@@ -11,6 +11,9 @@ import { seesEveryone } from '~/modules/leads/lead.access'
 import type { IViewer } from '~/modules/leads/lead.access'
 import type { IUploadedFile } from '~/shared/storage/storage.service'
 import { PaymentEntity } from './payment.entity'
+import { FiscalReceiptEntity } from './fiscal-receipt.entity'
+import { FiscalKind, FiscalSource, expectedKinds, fiscalMissing, fiscalSince, kindAllowed, parseFiscalLink, takesFiscal } from './fiscal.rules'
+import type { IFiscalLink } from './fiscal.rules'
 import {
   CUSTOMER_DIRECTIONS, MANUAL_METHODS, PAYMENT_CURRENCIES, PAYMENT_DIRECTIONS, SYSTEM_METHODS,
   PaymentStatus, balanceDueOf, basisOf, rateFor, summarize, toUzs,
@@ -30,6 +33,23 @@ export interface IPaymentInput {
   paid_at?: string
   item_id?: string
   note?: string
+  fiscal_url?: string
+  fiscal_kind?: string
+}
+
+export interface IFiscalInput {
+  kind?: string
+  url?: string
+}
+
+export interface IFiscalPayload {
+  kind: string
+  url: string
+  terminal_id: string
+  receipt_number: string
+  fiscal_sign: string
+  issued_at: string | null
+  source: string
 }
 
 export interface IPaymentPayload {
@@ -51,6 +71,9 @@ export interface IPaymentPayload {
   reference: string | null
   refunded_uzs: number | null
   refundable_uzs: number | null
+  fiscal: IFiscalPayload | null
+  fiscal_kind: string | null
+  fiscal_missing: boolean
   recorded_by: string
   created_at: string
 }
@@ -100,6 +123,8 @@ export interface IFinancePayload {
   legacy_paid: boolean
   balance_due: IBalanceDue | null
   can_reverse: boolean
+  can_replace_fiscal: boolean
+  fiscal_missing: number
   payments: IPaymentPayload[]
 }
 
@@ -127,6 +152,18 @@ const ledgerOf = (rows: PaymentEntity[]): ILedgerEntry[] => rows.map(row => ({
 
 const SETTLED: string[] = [PaymentStatus.Paid, PaymentStatus.Overpaid]
 
+const fiscalPayload = (receipt: FiscalReceiptEntity | undefined): IFiscalPayload | null => receipt
+  ? {
+      kind: receipt.kind,
+      url: receipt.url,
+      terminal_id: receipt.terminalId,
+      receipt_number: receipt.receiptNumber,
+      fiscal_sign: receipt.fiscalSign,
+      issued_at: receipt.issuedAt ? receipt.issuedAt.toISOString() : null,
+      source: receipt.source,
+    }
+  : null
+
 const mainCurrency = (currency: string, items: IOrderItemPayload[]): string =>
   currency || items.find(item => item.price_currency && item.price_currency !== 'UZS')?.price_currency || 'UZS'
 
@@ -148,6 +185,8 @@ export class FinanceService {
   constructor(
     @InjectRepository(PaymentEntity)
     private readonly payments: Repository<PaymentEntity>,
+    @InjectRepository(FiscalReceiptEntity)
+    private readonly receipts: Repository<FiscalReceiptEntity>,
     private readonly orders: OrdersService,
     private readonly documents: DocumentsService,
     private readonly leads: LeadsService,
@@ -180,6 +219,16 @@ export class FinanceService {
     if (!MANUAL_METHODS.includes(method)) throw new BadRequestException('Unknown payment method')
     if (paidAt > today()) throw new BadRequestException('A payment cannot be dated in the future')
     if (CUSTOMER_DIRECTIONS.includes(direction) && !file) throw new BadRequestException('A receipt is required for client money')
+
+    const fiscalUrl = String(input.fiscal_url ?? '').trim()
+    const fiscal = fiscalUrl ? parseFiscalLink(fiscalUrl) : null
+
+    if (fiscalUrl && !CUSTOMER_DIRECTIONS.includes(direction)) throw new BadRequestException('A fiscal receipt belongs to client money only')
+    if (fiscalUrl && !fiscal) throw new BadRequestException('Paste the link from the QR code on the fiscal receipt')
+
+    const fiscalKind = String(input.fiscal_kind ?? '').trim()
+
+    if (fiscal && fiscalKind && !kindAllowed(direction, fiscalKind)) throw new BadRequestException('This receipt kind does not match the payment')
     if (!CUSTOMER_DIRECTIONS.includes(direction) && !seesEveryone(viewer)) {
       throw new ForbiddenException('Only a manager records money paid to suppliers')
     }
@@ -191,7 +240,7 @@ export class FinanceService {
     const itemId = await this.itemOf(orderId, input.item_id)
     const receipt = file ? await this.documents.attach(orderId, file, viewer.id) : null
 
-    await this.payments.save(this.payments.create({
+    const payment = await this.payments.save(this.payments.create({
       orderId,
       itemId,
       direction,
@@ -209,12 +258,52 @@ export class FinanceService {
       recordedBy: viewer.id,
     }))
 
-    if (direction === PaymentDirection.CustomerIn) {
-      this.orders.emit({ type: 'payment', orderId, amountUzs: toUzs(amount, rate) })
-      await this.orders.advance(orderId, viewer.id)
+    if (fiscal || direction === PaymentDirection.CustomerIn) {
+      const { balanceUzs } = await this.standing(orderId)
+
+      if (fiscal) {
+        const kind = fiscalKind || ((await this.fiscalKindsOf(orderId)).get(payment.id) ?? FiscalKind.Advance)
+
+        await this.receipts.save(this.receiptOf(payment, kind, fiscal, FiscalSource.Manual, viewer.id))
+      }
+
+      if (direction === PaymentDirection.CustomerIn) {
+        this.emitPayment(payment, balanceUzs, fiscal?.url ?? null)
+        await this.orders.advance(orderId, viewer.id)
+      }
     }
 
     return this.build(orderId, viewer)
+  }
+
+  async attachFiscal(paymentId: string, input: IFiscalInput, viewer: IViewer): Promise<IFinancePayload> {
+    const payment = await this.payments.findOne({ where: { id: paymentId } })
+
+    if (!payment) throw new NotFoundException('Payment not found')
+
+    await this.orders.assertVisible(payment.orderId, viewer)
+
+    const reversed = await this.payments.exists({ where: { reversesPaymentId: payment.id } })
+
+    if (!takesFiscal(payment, new Set(reversed ? [payment.id] : []))) throw new BadRequestException('A fiscal receipt belongs to client money only')
+
+    const link = parseFiscalLink(input?.url)
+    const kind = String(input?.kind ?? '')
+
+    if (!link) throw new BadRequestException('Paste the link from the QR code on the fiscal receipt')
+    if (!kindAllowed(payment.direction, kind)) throw new BadRequestException('This receipt kind does not match the payment')
+
+    const existing = await this.receipts.findOne({ where: { paymentId } })
+
+    if (existing && !seesEveryone(viewer)) throw new ForbiddenException('Only a manager can replace a fiscal receipt')
+
+    await this.receipts.save({ ...this.receiptOf(payment, kind, link, FiscalSource.Manual, viewer.id), ...(existing ? { id: existing.id, createdAt: existing.createdAt } : {}) })
+
+    if (!existing && payment.direction === PaymentDirection.CustomerIn) {
+      this.orders.emit({ type: 'receipt', orderId: payment.orderId, paymentId: payment.id, amountUzs: Number(payment.amountUzs), kind, url: link.url })
+    }
+
+    return this.build(payment.orderId, viewer)
   }
 
   async reverse(paymentId: string, note: unknown, viewer: IViewer): Promise<IFinancePayload> {
@@ -385,11 +474,12 @@ export class FinanceService {
   }
 
   private async build(orderId: string, viewer: IViewer): Promise<IFinancePayload> {
-    const [items, rows, context, documents] = await Promise.all([
+    const [items, rows, context, documents, fiscalRows] = await Promise.all([
       this.orders.itemsOf(orderId),
       this.payments.find({ where: { orderId }, order: { createdAt: 'ASC' } }),
       this.orders.moneyContextOf(orderId),
       this.documents.list(orderId),
+      this.receipts.find({ where: { orderId } }),
     ])
     const today = await this.operatorRates.today(context.supplierId)
 
@@ -399,6 +489,10 @@ export class FinanceService {
     const receipts = new Map(documents.map(document => [document.id, { id: document.id, name: document.name }]))
     const names = await this.leads.namesOf(rows.map(row => row.recordedBy))
     const details = await this.systemDetails(rows.filter(row => SYSTEM_METHODS.includes(row.method)).map(row => row.id))
+    const fiscal = new Map(fiscalRows.map(receipt => [receipt.paymentId, receipt]))
+    const kinds = this.kindsFor(items, rows, context.depositPercent, today.rates, context.legacyPaid || SETTLED.includes(summary.paymentStatus))
+    const since = fiscalSince()
+    const missing = (row: PaymentEntity): boolean => kinds.has(row.id) && fiscalMissing(row, fiscal.has(row.id), context.legacyPaid, since)
 
     return {
       total_uzs: summary.totalUzs,
@@ -418,6 +512,8 @@ export class FinanceService {
       legacy_paid: context.legacyPaid,
       balance_due: balanceDueOf(context.balanceDueDate, context.checkIn, tashkentDate()),
       can_reverse: elevated,
+      can_replace_fiscal: elevated,
+      fiscal_missing: rows.filter(missing).length,
       payments: rows
         .filter(row => elevated || CUSTOMER_DIRECTIONS.includes(row.direction as PaymentDirection))
         .map(row => ({
@@ -439,6 +535,9 @@ export class FinanceService {
           reference: details.get(row.id)?.reference ?? null,
           refunded_uzs: details.get(row.id)?.refundedUzs ?? null,
           refundable_uzs: details.get(row.id)?.refundableUzs ?? null,
+          fiscal: fiscalPayload(fiscal.get(row.id)),
+          fiscal_kind: kinds.get(row.id) ?? null,
+          fiscal_missing: missing(row),
           recorded_by: row.recordedBy ? names.get(row.recordedBy) ?? '' : '',
           created_at: row.createdAt.toISOString(),
         })),
@@ -469,13 +568,68 @@ export class FinanceService {
       recordedBy: null,
     }))
 
-    if (direction === PaymentDirection.CustomerIn) this.orders.emit({ type: 'payment', orderId, amountUzs: entry.amountUzs })
-
     return saved.id
   }
 
-  async afterSystemPayment(orderId: string): Promise<void> {
+  async afterSystemPayment(orderId: string, paymentId: string | null = null): Promise<void> {
+    const payment = paymentId ? await this.payments.findOne({ where: { id: paymentId } }) : null
+
+    if (payment?.direction === PaymentDirection.CustomerIn) {
+      const { balanceUzs } = await this.standing(orderId)
+
+      this.emitPayment(payment, balanceUzs, null)
+    }
+
     await this.orders.advance(orderId, null)
+  }
+
+  private kindsFor(items: IOrderItemPayload[], rows: PaymentEntity[], depositPercent: number | null, rates: RateTable, settledNow: boolean): Map<string, FiscalKind> {
+    const settledBy = (prefix: PaymentEntity[]): boolean =>
+      SETTLED.includes(summarize(priced(items), ledgerOf(prefix), depositPercent, false, rates).paymentStatus)
+
+    return expectedKinds(rows, settledBy, settledNow)
+  }
+
+  private async fiscalKindsOf(orderId: string): Promise<Map<string, FiscalKind>> {
+    const [items, rows, context] = await Promise.all([
+      this.orders.itemsOf(orderId),
+      this.payments.find({ where: { orderId } }),
+      this.orders.moneyContextOf(orderId),
+    ])
+    const today = await this.operatorRates.today(context.supplierId)
+    const summary = summarize(priced(items), ledgerOf(rows), context.depositPercent, context.legacyPaid, today.rates)
+
+    return this.kindsFor(items, rows, context.depositPercent, today.rates, context.legacyPaid || SETTLED.includes(summary.paymentStatus))
+  }
+
+  private emitPayment(payment: PaymentEntity, balanceUzs: number, receiptUrl: string | null): void {
+    this.orders.emit({
+      type: 'payment',
+      orderId: payment.orderId,
+      paymentId: payment.id,
+      amountUzs: Number(payment.amountUzs),
+      method: payment.method,
+      paidAt: payment.paidAt,
+      at: new Date(payment.createdAt ?? Date.now()).toISOString(),
+      balanceUzs,
+      receiptUrl,
+    })
+  }
+
+  private receiptOf(payment: PaymentEntity, kind: string, link: IFiscalLink, source: FiscalSource, recordedBy: string | null): FiscalReceiptEntity {
+    return this.receipts.create({
+      paymentId: payment.id,
+      orderId: payment.orderId,
+      kind,
+      url: link.url,
+      terminalId: link.terminalId,
+      receiptNumber: link.receiptNumber,
+      fiscalSign: link.fiscalSign,
+      issuedAt: link.issuedAt,
+      source,
+      recordedBy,
+      updatedAt: new Date(),
+    })
   }
 
   private rateOf(currency: string, given: unknown, table: IOrderRates): number {

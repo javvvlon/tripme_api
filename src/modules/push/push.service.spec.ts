@@ -225,7 +225,7 @@ describe('sending', () => {
 
     await service.orderEvent({ type: 'status', orderId: ORDER, to: 'requested' })
     await service.orderEvent({ type: 'issued', orderId: ORDER, itemId: 'item' })
-    await service.orderEvent({ type: 'payment', orderId: ORDER, amountUzs: 1000 })
+    await service.orderEvent({ type: 'payment', orderId: ORDER, paymentId: 'payment-1', amountUzs: 1000, method: 'cash', paidAt: '2026-12-10', at: '2026-12-10T09:00:00.000Z', balanceUzs: 0, receiptUrl: null })
     expect(sender.calls).toEqual([])
 
     await service.orderEvent({ type: 'status', orderId: ORDER, to: 'issued' })

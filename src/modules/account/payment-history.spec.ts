@@ -49,4 +49,17 @@ describe('client payment history', () => {
     expect(list[0]).toMatchObject({ uuid: 'r1', kind: 'reversal', signed_uzs: -5472000, amount_uzs: 5472000 })
     expect(list[1]).toMatchObject({ uuid: 'c1', cancelled: true })
   })
+
+  it('gives the client the fiscal receipt link of each payment that has one', () => {
+    const url = 'https://ofd.soliq.uz/check?t=EP000000000123&r=4521&c=20261210143205&s=318264095127'
+    const list = customerOperations([
+      row({ id: 'c1', method: 'cash', note: '' }),
+      row({ id: 'c2', method: 'cash', note: '', createdAt: new Date('2026-11-28T08:00:00Z') }),
+    ], new Map([['c1', { kind: 'advance', url }]]))
+
+    expect(list.map(item => [item.uuid, item.receipt])).toEqual([
+      ['c2', null],
+      ['c1', { kind: 'advance', url }],
+    ])
+  })
 })

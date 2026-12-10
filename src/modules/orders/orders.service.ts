@@ -213,7 +213,8 @@ const valued = (items: IOrderItemPayload[], money: IOrderMoney | undefined): IOr
 export type OrderEvent =
   | { type: 'status', orderId: string, to: string }
   | { type: 'issued', orderId: string, itemId: string }
-  | { type: 'payment', orderId: string, amountUzs: number }
+  | { type: 'payment', orderId: string, paymentId: string, amountUzs: number, method: string, paidAt: string, at: string, balanceUzs: number, receiptUrl: string | null }
+  | { type: 'receipt', orderId: string, paymentId: string, amountUzs: number, kind: string, url: string }
   | { type: 'signature', orderId: string }
 
 export interface IOrderQuery {

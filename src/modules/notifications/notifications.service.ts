@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm'
 import { Repository } from 'typeorm'
 import { MESSENGER } from '~/shared/messaging/messenger'
 import type { IMessenger } from '~/shared/messaging/messenger'
-import { messageText, threadText } from '~/shared/messaging/templates'
+import { messageText, threadText, withReceipt } from '~/shared/messaging/templates'
 import { smsNotificationsOn } from '~/shared/messaging/sms.rules'
 import type { MessageKind } from '~/shared/messaging/templates'
 import { ORDER_PREFIX, reference } from '~/shared/helpers/reference'
@@ -16,7 +16,7 @@ import { siteUrl } from '~/modules/esim/esim.links'
 import type { EsimPurchaseEntity } from '~/modules/esim/purchase.entity'
 import type { OrderEvent } from '~/modules/orders/orders.service'
 import { MessagesService } from '~/modules/messages/messages.service'
-import { routeOf, statusMessage, sumText } from './notification.rules'
+import { methodWord, paymentMoment, routeOf, statusMessage, sumText } from './notification.rules'
 
 /**
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
@@ -52,6 +52,7 @@ export class NotificationsService {
     }
 
     let kind: MessageKind | null = null
+    let receiptUrl: string | null = null
 
     if (event.type === 'status') kind = statusMessage(event.to)
 
@@ -61,8 +62,18 @@ export class NotificationsService {
     }
 
     if (event.type === 'payment') {
-      kind = 'payment_received'
-      params.amount = sumText(event.amountUzs)
+      kind = event.balanceUzs > 0 ? 'payment_advance' : 'payment_full'
+      params.amount = sumText(event.amountUzs, locale)
+      params.left = sumText(event.balanceUzs, locale)
+      params.when = paymentMoment(event.paidAt, event.at, locale)
+      params.method = methodWord(event.method, locale)
+      receiptUrl = event.receiptUrl
+    }
+
+    if (event.type === 'receipt') {
+      kind = 'payment_receipt'
+      params.amount = sumText(event.amountUzs, locale)
+      receiptUrl = event.url
     }
 
     if (event.type === 'issued') {
@@ -74,9 +85,9 @@ export class NotificationsService {
 
     if (!kind) return
 
-    if (account) await this.messages.postSystem(account.id, threadText(kind, locale, params), order.id).catch(() => undefined)
+    if (account) await this.messages.postSystem(account.id, withReceipt(threadText(kind, locale, params), locale, receiptUrl), order.id).catch(() => undefined)
 
-    await this.deliver(kind, locale, params, account?.email ?? null, lead.phone)
+    await this.deliver(kind, locale, params, account?.email ?? null, lead.phone, receiptUrl)
   }
 
   async esimIssued(purchase: EsimPurchaseEntity): Promise<void> {
@@ -86,7 +97,7 @@ export class NotificationsService {
     }, purchase.email, purchase.phone)
   }
 
-  private async deliver(kind: MessageKind, locale: string, params: Record<string, string>, email: string | null, phone: string | null): Promise<void> {
+  private async deliver(kind: MessageKind, locale: string, params: Record<string, string>, email: string | null, phone: string | null, receiptUrl: string | null = null): Promise<void> {
     const key = phoneKey(phone)
     const route = routeOf({
       email,
@@ -99,6 +110,8 @@ export class NotificationsService {
       return
     }
 
-    await this.messenger.send({ ...route, kind, ...messageText(kind, locale, params) })
+    const message = messageText(kind, locale, params)
+
+    await this.messenger.send({ ...route, kind, subject: message.subject, text: withReceipt(message.text, locale, receiptUrl) })
   }
 }

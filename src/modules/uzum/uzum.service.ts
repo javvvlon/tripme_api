@@ -248,7 +248,7 @@ export class UzumService {
       return { saved: await repository.save(locked), plan }
     })
 
-    if (plan.recordUzs > 0) await this.finance.afterSystemPayment(saved.orderId)
+    if (plan.recordUzs > 0) await this.finance.afterSystemPayment(saved.orderId, saved.paymentId)
 
     return saved
   }

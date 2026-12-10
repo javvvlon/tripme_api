@@ -5,6 +5,11 @@ import { CUSTOMER_DIRECTIONS, PaymentDirection, SYSTEM_METHODS } from '~/modules
  */
 export type CustomerOperationKind = 'payment' | 'refund' | 'reversal'
 
+export interface ICustomerReceipt {
+  kind: string
+  url: string
+}
+
 export interface ICustomerPaymentRow {
   id: string
   direction: string
@@ -26,6 +31,7 @@ export interface ICustomerOperation {
   at: string
   reference: string | null
   cancelled: boolean
+  receipt: ICustomerReceipt | null
 }
 
 const REFERENCE = /ORD-\d+(?:-\d+)?/
@@ -36,7 +42,7 @@ const kindOf = (row: ICustomerPaymentRow): CustomerOperationKind => {
   return row.direction === PaymentDirection.CustomerRefund ? 'refund' : 'payment'
 }
 
-export function customerOperations(rows: ICustomerPaymentRow[]): ICustomerOperation[] {
+export function customerOperations(rows: ICustomerPaymentRow[], receipts: Map<string, ICustomerReceipt> = new Map()): ICustomerOperation[] {
   const cancelled = new Set(rows.map(row => row.reversesPaymentId).filter(Boolean))
 
   return rows
@@ -56,6 +62,7 @@ export function customerOperations(rows: ICustomerPaymentRow[]): ICustomerOperat
         at: row.createdAt.toISOString(),
         reference: SYSTEM_METHODS.includes(row.method) ? row.note.match(REFERENCE)?.[0] ?? null : null,
         cancelled: cancelled.has(row.id),
+        receipt: receipts.get(row.id) ?? null,
       }
     })
 }

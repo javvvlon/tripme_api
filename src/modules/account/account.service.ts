@@ -15,6 +15,7 @@ import { EsimPurchaseEntity } from '~/modules/esim/purchase.entity'
 import { clientPlan } from '~/modules/esim/esim.client'
 import type { IClientEsimPlan } from '~/modules/esim/esim.client'
 import { PaymentEntity } from '~/modules/finance/payment.entity'
+import { FiscalReceiptEntity } from '~/modules/finance/fiscal-receipt.entity'
 import { customerOperations } from './payment-history'
 import { balanceDueOf } from '~/modules/finance/finance.rules'
 import type { IBalanceDue } from '~/modules/finance/finance.rules'
@@ -118,6 +119,8 @@ export class AccountService {
     private readonly esims: Repository<EsimPurchaseEntity>,
     @InjectRepository(PaymentEntity)
     private readonly payments: Repository<PaymentEntity>,
+    @InjectRepository(FiscalReceiptEntity)
+    private readonly receipts: Repository<FiscalReceiptEntity>,
     private readonly documents: DocumentsService,
     private readonly ordersService: OrdersService,
     private readonly messages: MessagesService,
@@ -194,12 +197,13 @@ export class AccountService {
 
     if (!lead || lead.userId !== userId || lead.archivedAt) throw new NotFoundException('Order not found')
 
-    const [managers, events, documents, money, ledger] = await Promise.all([
+    const [managers, events, documents, money, ledger, receipts] = await Promise.all([
       this.managersFor([row]),
       this.events.find({ where: { orderId }, order: { createdAt: 'ASC' } }),
       this.documents.list(orderId),
       this.ordersService.customerMoney(orderId),
       this.payments.find({ where: { orderId } }),
+      this.receipts.find({ where: { orderId } }),
     ])
 
     return {
@@ -211,7 +215,7 @@ export class AccountService {
       rates_date: money.ratesDate,
       rates_basis: money.ratesBasis,
       payment_status: money.paymentStatus,
-      payments: customerOperations(ledger),
+      payments: customerOperations(ledger, new Map(receipts.map(receipt => [receipt.paymentId, { kind: receipt.kind, url: receipt.url }]))),
       balance_due: row.legacyPaid || money.balanceUzs <= 0 ? null : balanceDueOf(row.balanceDueDate, row.checkIn, tashkentToday()),
       history: events.map(event => ({
         from: event.fromStatus,

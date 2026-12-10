@@ -14,7 +14,9 @@ export type MessageKind =
   | 'sign_request'
   | 'order_issued'
   | 'order_cancelled'
-  | 'payment_received'
+  | 'payment_advance'
+  | 'payment_full'
+  | 'payment_receipt'
   | 'service_issued'
   | 'esim_ready'
   | 'new_message'
@@ -35,7 +37,9 @@ const TEXTS: Record<Locale, Record<MessageKind, [string, string]>> = {
     sign_request: ['Заказ {ref} ждёт подписи', 'Заказ {ref} готов к подписи. Проверьте детали и подпишите договор кодом из SMS: {link}'],
     order_issued: ['Документы по заказу {ref} готовы', 'Документы для поездки по заказу {ref} готовы: {link}'],
     order_cancelled: ['Заказ {ref} отменён', 'Заказ {ref} отменён. Если у вас есть вопросы, свяжитесь с менеджером.'],
-    payment_received: ['Оплата по заказу {ref} получена', 'Оплата {amount} по заказу {ref} получена.'],
+    payment_advance: ['Аванс по заказу {ref} принят', 'Оплата {amount} по заказу {ref} получена {when}, способ оплаты: {method}. Аванс принят, остаток к оплате {left}. Подробнее: {link}'],
+    payment_full: ['Заказ {ref} оплачен полностью', 'Оплата {amount} по заказу {ref} получена {when}, способ оплаты: {method}. Заказ оплачен на 100%. Подробнее: {link}'],
+    payment_receipt: ['Фискальный чек по заказу {ref}', 'Фискальный чек по оплате {amount} по заказу {ref} готов. Подробнее: {link}'],
     service_issued: ['Документ по заказу {ref} готов', 'По заказу {ref} оформлено: {service}. Документ в личном кабинете: {link}'],
     esim_ready: ['Ваша eSIM готова', 'eSIM ESIM-{number} готова. QR-код и инструкция: {link}'],
     new_message: ['Новое сообщение от TripMe', 'Менеджер ответил вам в личном кабинете: {link}'],
@@ -51,7 +55,9 @@ const TEXTS: Record<Locale, Record<MessageKind, [string, string]>> = {
     sign_request: ['{ref} buyurtmasi imzoni kutmoqda', '{ref} buyurtmasi imzolashga tayyor. Tafsilotlarni tekshiring va shartnomani SMS-kod bilan imzolang: {link}'],
     order_issued: ['{ref} buyurtma hujjatlari tayyor', '{ref} buyurtma bo\'yicha sayohat hujjatlari tayyor: {link}'],
     order_cancelled: ['{ref} buyurtma bekor qilindi', '{ref} buyurtma bekor qilindi. Savollaringiz bo\'lsa, menejer bilan bog\'laning.'],
-    payment_received: ['{ref} buyurtma to\'lovi qabul qilindi', '{ref} buyurtma bo\'yicha {amount} to\'lov qabul qilindi.'],
+    payment_advance: ['{ref} buyurtma bo\'yicha avans qabul qilindi', '{ref} buyurtma bo\'yicha {amount} to\'lov qabul qilindi ({when}), to\'lov usuli: {method}. Avans qabul qilindi, to\'lanishi kerak bo\'lgan qoldiq: {left}. Batafsil: {link}'],
+    payment_full: ['{ref} buyurtma to\'liq to\'landi', '{ref} buyurtma bo\'yicha {amount} to\'lov qabul qilindi ({when}), to\'lov usuli: {method}. Buyurtma 100% to\'landi. Batafsil: {link}'],
+    payment_receipt: ['{ref} buyurtma bo\'yicha fiskal chek', '{ref} buyurtma bo\'yicha {amount} to\'lovning fiskal cheki tayyor. Batafsil: {link}'],
     service_issued: ['{ref} buyurtma hujjati tayyor', '{ref} buyurtma bo\'yicha rasmiylashtirildi: {service}. Hujjat shaxsiy kabinetda: {link}'],
     esim_ready: ['eSIM tayyor', 'ESIM-{number} tayyor. QR-kod va yo\'riqnoma: {link}'],
     new_message: ['TripMe dan yangi xabar', 'Menejer shaxsiy kabinetda javob berdi: {link}'],
@@ -67,7 +73,9 @@ const TEXTS: Record<Locale, Record<MessageKind, [string, string]>> = {
     sign_request: ['Order {ref} is waiting for your signature', 'Order {ref} is ready to sign. Check the details and sign the contract with an SMS code: {link}'],
     order_issued: ['Documents for order {ref} are ready', 'Your travel documents for order {ref} are ready: {link}'],
     order_cancelled: ['Order {ref} cancelled', 'Order {ref} was cancelled. If you have any questions, contact your manager.'],
-    payment_received: ['Payment for order {ref} received', 'Payment of {amount} for order {ref} received.'],
+    payment_advance: ['Deposit for order {ref} received', 'Payment of {amount} for order {ref} was received on {when}, method: {method}. Deposit received, balance due: {left}. Details: {link}'],
+    payment_full: ['Order {ref} is paid in full', 'Payment of {amount} for order {ref} was received on {when}, method: {method}. The order is paid in full. Details: {link}'],
+    payment_receipt: ['Fiscal receipt for order {ref}', 'The fiscal receipt for your payment of {amount} for order {ref} is ready. Details: {link}'],
     service_issued: ['A document for order {ref} is ready', 'Issued for order {ref}: {service}. The document is in your account: {link}'],
     esim_ready: ['Your eSIM is ready', 'eSIM ESIM-{number} is ready. QR code and setup: {link}'],
     new_message: ['New message from TripMe', 'Your manager replied in your account: {link}'],
@@ -96,6 +104,15 @@ const localeOf = (locale: string): Locale => (['ru', 'uz', 'en'].includes(locale
 
 /** Uzbek texts keep ASCII ' in the source because SMS must match the Eskiz templates; emails and the chat get oʻ / gʻ. */
 const written = (text: string, locale: string): string => (localeOf(locale) === 'uz' ? uzLetters(text) : text)
+
+const RECEIPT_LINES: Record<Locale, string> = {
+  ru: 'Фискальный чек: {url}',
+  uz: 'Fiskal chek: {url}',
+  en: 'Fiscal receipt: {url}',
+}
+
+export const withReceipt = (text: string, locale: string, url: string | null): string =>
+  url ? `${text}\n${written(fill(RECEIPT_LINES[localeOf(locale)], { url: '' }), locale)}${url}` : text
 
 export function messageText(kind: MessageKind, locale: string, params: Params = {}): { subject: string, text: string } {
   const [subject, text] = TEXTS[localeOf(locale)][kind]

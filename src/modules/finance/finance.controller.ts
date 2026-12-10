@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, Param, Patch, Post, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common'
+import { BadRequestException, Body, Controller, Get, HttpCode, Param, Patch, Post, Put, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common'
 import { FileInterceptor } from '@nestjs/platform-express'
 import { AuthGuard } from '~/modules/auth/guards/auth.guard'
 import { RolesGuard } from '~/modules/auth/guards/roles.guard'
@@ -9,7 +9,7 @@ import { viewerOf } from '~/modules/leads/lead.access'
 import { MAX_ATTACHMENT_BYTES } from '~/modules/orders/documents/documents.service'
 import type { IUploadedFile } from '~/shared/storage/storage.service'
 import { FinanceService } from './finance.service'
-import type { IPaymentInput } from './finance.service'
+import type { IFiscalInput, IPaymentInput } from './finance.service'
 
 /**
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
@@ -41,6 +41,11 @@ export class FinanceController {
   @HttpCode(201)
   reverse(@Param('id') id: string, @Body() body: { note?: string }, @CurrentUser() claims: IAccessTokenClaims) {
     return this.finance.reverse(id, body?.note, viewerOf(claims))
+  }
+
+  @Put('payments/:id/fiscal')
+  fiscal(@Param('id') id: string, @Body() body: IFiscalInput, @CurrentUser() claims: IAccessTokenClaims) {
+    return this.finance.attachFiscal(id, body ?? {}, viewerOf(claims))
   }
 
   @Patch('orders/:id/balance-due')
