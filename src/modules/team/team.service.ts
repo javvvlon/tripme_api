@@ -17,6 +17,7 @@ import { MessagesService } from '~/modules/messages/messages.service'
 import { randomBytes } from 'node:crypto'
 import { assertArchived } from '~/shared/helpers/archive'
 import { DELETED_STAFF, TEAM_ROLES, canManage, isEmail, phoneTakenByOther, temporaryPassword } from './team.rules'
+import { giftDueDay, giftEsimDueSql } from '~/modules/orders/gifts/gift.rules'
 
 export interface ITeamMember {
   uuid: string
@@ -48,6 +49,7 @@ export interface IMyWork {
   requested_orders: number
   unread_messages: number
   overdue_replies: number
+  gift_esims_due: number
 }
 
 const text = (value: unknown, limit: number): string => (typeof value === 'string' ? value.trim().slice(0, limit) : '')
@@ -176,8 +178,11 @@ export class TeamService {
          (select count(*) from orders o join leads l on l.id = o.lead_id
            where o.archived_at is null and l.archived_at is null and o.manager_id = $1 and o.status = 'draft') as draft_orders,
          (select count(*) from orders o join leads l on l.id = o.lead_id
-           where o.archived_at is null and l.archived_at is null and o.manager_id = $1 and o.status = 'requested') as requested_orders`,
-      [viewer.id, QUEUE_STATUSES],
+           where o.archived_at is null and l.archived_at is null and o.manager_id = $1 and o.status = 'requested') as requested_orders,
+         (select count(*) from orders o join leads l on l.id = o.lead_id
+           where o.archived_at is null and l.archived_at is null and o.manager_id = $1
+             and ${giftEsimDueSql('o').replace(':giftDay', '$3')}) as gift_esims_due`,
+      [viewer.id, QUEUE_STATUSES, giftDueDay()],
     )
 
     return {
@@ -185,6 +190,7 @@ export class TeamService {
       unanswered_leads: Number(counts.unanswered_leads),
       draft_orders: Number(counts.draft_orders),
       requested_orders: Number(counts.requested_orders),
+      gift_esims_due: Number(counts.gift_esims_due),
       unread_messages: await this.messages.staffUnread(viewer),
       overdue_replies: await this.messages.overdueFor(viewer),
     }

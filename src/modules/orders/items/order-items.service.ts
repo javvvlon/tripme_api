@@ -5,7 +5,8 @@ import type { EntityManager } from 'typeorm'
 import { RatesService } from '~/modules/references/rates.service'
 import { itemUzs, rateFor } from '~/modules/finance/finance.rules'
 import { OrderItemEntity } from './order-item.entity'
-import { CONFIRMED_ITEM, INACTIVE_ITEM, ItemKind, ItemStatus, MAIN_KINDS, followOrderForExtra, followOrderStatus, isMainItem, isTracked, packageFromOrder } from './item-kinds'
+import { CONFIRMED_ITEM, INACTIVE_ITEM, ItemKind, ItemStatus, MAIN_KINDS, followOrderForExtra, followOrderStatus, isGift, isMainLine, isTracked, packageFromOrder } from './item-kinds'
+import type { IGiftLine } from '../gifts/gift.rules'
 import { assertEditable, assertIssuable, firstStatusFor, itemFieldsOf, removalOf } from './item-rules'
 import type { IItemFields, IOrderItemInput, ItemRemoval } from './item-rules'
 import type { OrderEntity } from '../order.entity'
@@ -49,10 +50,10 @@ export class OrderItemsService {
   async syncPackage(manager: EntityManager, order: OrderEntity): Promise<void> {
     const repository = manager.getRepository(OrderItemEntity)
     const fields = packageFromOrder(order)
-    const existing = await repository.findOne({
+    const existing = (await repository.find({
       where: { orderId: order.id, kind: In(MAIN_KINDS) },
       order: { position: 'ASC' },
-    })
+    })).find(item => !isGift(item))
 
     const keepsRate = existing && existing.fxRate !== null && existing.priceCurrency === fields.priceCurrency
     const frozen = keepsRate
@@ -75,7 +76,7 @@ export class OrderItemsService {
 
   async syncExtras(manager: EntityManager, order: OrderEntity): Promise<void> {
     const repository = manager.getRepository(OrderItemEntity)
-    const extras = (await repository.find({ where: { orderId: order.id } })).filter(item => !isMainItem(item.kind))
+    const extras = (await repository.find({ where: { orderId: order.id } })).filter(item => !isMainLine(item))
 
     for (const item of extras) {
       const next = followOrderForExtra(item.status, order.status, item.kind)
@@ -100,6 +101,37 @@ export class OrderItemsService {
       position: (last?.position ?? 0) + 1,
       status: firstStatusFor(order.status, fields.kind),
     }))
+  }
+
+  async addGift(manager: EntityManager, order: OrderEntity, lines: IGiftLine[]): Promise<void> {
+    const repository = manager.getRepository(OrderItemEntity)
+    const last = await repository.findOne({ where: { orderId: order.id }, order: { position: 'DESC' } })
+    let position = last?.position ?? 0
+
+    for (const line of lines) {
+      position += 1
+      await repository.save(repository.create({
+        orderId: order.id,
+        position,
+        kind: line.kind,
+        status: ItemStatus.Confirmed,
+        title: line.title,
+        serviceStart: line.serviceStart,
+        serviceEnd: line.serviceEnd,
+        priceAmount: '0',
+        priceCurrency: 'UZS',
+        fxRate: '1',
+        fxDate: today(),
+        requiredForConfirmation: false,
+        details: line.details,
+      }))
+    }
+  }
+
+  async hasGift(orderId: string): Promise<boolean> {
+    const rows = await this.items.find({ where: { orderId }, select: { id: true, status: true, details: true } })
+
+    return rows.some(row => isGift(row) && !INACTIVE_ITEM.includes(row.status))
   }
 
   async update(manager: EntityManager, orderId: string, itemId: string, input: IOrderItemInput): Promise<OrderItemEntity> {

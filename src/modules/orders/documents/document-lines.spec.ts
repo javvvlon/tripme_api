@@ -29,6 +29,15 @@ describe('document lines', () => {
     expect(money).toMatchObject({ receivedUzs: 9636300, balanceUzs: 20831410, missingRates: 0, ratesDate: '2026-10-10' })
   })
 
+  it('lists a gift as free, without a sum to convert', () => {
+    const money = documentMoneyOf([
+      item({ kind: 'esim', status: 'confirmed', title: 'eSIM 2 ГБ', price_amount: 0, price_currency: 'UZS', price_uzs: 0, fx_rate: 1, details: { gift: 'plus' } }),
+    ])
+
+    expect(money.lines[0]).toMatchObject({ kind: 'eSIM', price: 'Подарок', uzs: null, gift: true })
+    expect(money).toMatchObject({ totalUzs: 0, missingRates: 0 })
+  })
+
   it('counts a service it cannot convert instead of guessing', () => {
     const money = documentMoneyOf([item({ price_uzs: null, fx_rate: null })])
 

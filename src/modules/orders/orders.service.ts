@@ -24,9 +24,11 @@ import { OrderEventEntity } from './order-event.entity'
 import { CLOCK_STATUSES, clockPath, leadTriggerOf, tashkentDay } from './order-flow'
 import { DocumentsService } from './documents/documents.service'
 import { OrderItemsService } from './items/order-items.service'
-import { isEsimOrder, isMainItem } from './items/item-kinds'
+import { isEsimOrder, isMainLine } from './items/item-kinds'
 import { ESIM_CHECKS, TOUR_CHECKS, advanceTarget, confirmationOf } from './confirmation.rules'
 import { assertOrderTakesServices } from './items/item-rules'
+import { chosenTier, giftDueDay, giftEsimDueSql, giftLines, giftTierOf } from './gifts/gift.rules'
+import type { GiftTier, IGiftLine } from './gifts/gift.rules'
 import type { IOrderItemInput } from './items/item-rules'
 import type { IConfirmation } from './confirmation.rules'
 import type { IOrderItemPayload } from './items/order-items.service'
@@ -219,6 +221,62 @@ export interface IOrderQuery {
   status?: string
   manager?: string
   archived?: string
+  gift?: string
+}
+
+export interface IGiftOffer {
+  tier: GiftTier
+  total_uzs: number
+  adults: number
+  added: boolean
+  lines: Array<Pick<IGiftLine, 'kind' | 'title' | 'details'>>
+}
+
+export interface IGiftEsimRow {
+  id: string
+  status: string
+  order_id: string
+  order_ref: string
+  traveller_name: string
+  country: string
+  check_in: string | null
+  data_gb: number
+  traveller: number
+  manager_name: string
+  due: boolean
+}
+
+interface IGiftEsimRaw {
+  id: string
+  status: string
+  details: Record<string, unknown> | null
+  order_id: string
+  order_no: string | number | null
+  order_created_at: Date
+  traveller_name: string
+  country: string
+  check_in: string | null
+  manager_name: string | null
+}
+
+const OPEN_GIFT: string[] = ['draft', 'requested', 'confirmed']
+
+function giftEsimRowOf(row: IGiftEsimRaw, giftDay: string): IGiftEsimRow {
+  const checkIn = row.check_in
+
+  return {
+    id: row.id,
+    status: row.status,
+    order_id: row.order_id,
+    order_ref: reference(ORDER_PREFIX, Number(row.order_no ?? 0), row.order_created_at),
+    traveller_name: row.traveller_name ?? '',
+    country: row.country ?? '',
+    check_in: checkIn,
+    data_gb: Number(row.details?.data_gb ?? 0),
+    traveller: Number(row.details?.traveller ?? 1),
+    manager_name: row.manager_name ?? '',
+    due: OPEN_GIFT.includes(row.status) && checkIn !== null && checkIn <= giftDay,
+  }
 }
 
 /**
@@ -337,7 +395,7 @@ export class OrdersService implements OnModuleInit {
 
       if (!found) throw new NotFoundException('Order not found')
 
-      if (isMainItem(item.kind)) {
+      if (isMainLine(item)) {
         found.supplierOrderId = ref
         found.updatedAt = new Date()
         await orders.save(found)
@@ -408,6 +466,76 @@ export class OrdersService implements OnModuleInit {
       assertOrderTakesServices(order.status)
       await this.itemsService.add(manager, order, input ?? {})
     })
+  }
+
+  async giftOffer(orderId: string, viewer: IViewer): Promise<IGiftOffer> {
+    const order = await this.visible(orderId, viewer)
+
+    if (isEsimOrder(order)) throw new BadRequestException('eSIM orders take no gift')
+
+    const { totalUzs } = await this.signingMoney(orderId)
+    const tier = giftTierOf(totalUzs)
+
+    return {
+      tier,
+      total_uzs: Math.round(totalUzs),
+      adults: order.adults,
+      added: await this.itemsService.hasGift(orderId),
+      lines: giftLines(tier, order).map(({ kind, title, details }) => ({ kind, title, details })),
+    }
+  }
+
+  async addGift(orderId: string, tier: unknown, viewer: IViewer): Promise<IOrderPayload> {
+    const order = await this.visible(orderId, viewer)
+
+    if (isEsimOrder(order)) throw new BadRequestException('eSIM orders take no gift')
+    if (await this.itemsService.hasGift(orderId)) {
+      throw new ConflictException({ statusCode: 409, code: 'gift_added', message: 'This order already has its gift' })
+    }
+
+    const chosen = chosenTier(tier, (await this.signingMoney(orderId)).totalUzs)
+
+    return this.changeItems(orderId, viewer, async (manager, found) => {
+      assertOrderTakesServices(found.status)
+      await this.itemsService.addGift(manager, found, giftLines(chosen, found))
+    })
+  }
+
+  async giftEsims(request: IPageRequest, state?: string): Promise<IPage<IGiftEsimRow, { open: number, issued: number, due: number }>> {
+    const giftDay = giftDueDay()
+    const from = `from order_items i
+      join orders o on o.id = i.order_id
+      join leads l on l.id = o.lead_id`
+    const scope = `i.kind = 'esim' and i.details ? 'gift' and o.archived_at is null and l.archived_at is null`
+    const open = `i.status not in ('issued', 'cancelled', 'rejected') and o.status not in ('cancelled', 'completed')`
+    const issued = `i.status = 'issued'`
+    const filter = state === 'issued' ? issued : state === 'all' ? 'true' : open
+    const [rows, counts] = await Promise.all([
+      this.dataSource.query(
+        `select i.id, i.status, i.details, o.id as order_id, o.order_no, o.created_at as order_created_at,
+            o.traveller_name, o.country, to_char(o.check_in, 'YYYY-MM-DD') as check_in,
+            trim(concat(u.first_name, ' ', u.last_name)) as manager_name
+          ${from}
+          left join users u on u.id = coalesce(o.manager_id, l.manager_id)
+          where ${scope} and ${filter}
+          order by o.check_in asc nulls last, o.order_no asc, (i.details->>'traveller')::int asc nulls last
+          limit $1 offset $2`,
+        [request.perPage, request.skip],
+      ) as Promise<IGiftEsimRaw[]>,
+      this.dataSource.query(
+        `select count(*) filter (where ${filter})::int as total,
+            count(*) filter (where ${open})::int as open,
+            count(*) filter (where ${issued})::int as issued,
+            count(*) filter (where ${open} and o.check_in is not null and o.check_in <= $1)::int as due
+          ${from}
+          where ${scope}`,
+        [giftDay],
+      ) as Promise<Array<{ total: number, open: number, issued: number, due: number }>>,
+    ])
+    const count = counts[0] ?? { total: 0, open: 0, issued: 0, due: 0 }
+    const items = rows.map(row => giftEsimRowOf(row, giftDay))
+
+    return pageOf(items, count.total, request, { open: count.open, issued: count.issued, due: count.due })
   }
 
   async updateItem(orderId: string, itemId: string, input: IOrderItemInput, viewer: IViewer): Promise<IOrderPayload> {
@@ -583,6 +711,8 @@ export class OrdersService implements OnModuleInit {
     if (query.status && ORDER_STATUSES.includes(query.status as OrderStatus)) {
       builder.andWhere('o.status = :status', { status: query.status })
     }
+
+    if (query.gift === 'due') builder.andWhere(giftEsimDueSql('o'), { giftDay: giftDueDay() })
 
     const needle = (query.q ?? '').trim()
 

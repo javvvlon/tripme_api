@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException } from '@nestjs/common'
 import { PAYMENT_CURRENCIES } from '~/modules/finance/finance.rules'
 import { OrderStatus } from '../order.entity'
-import { CONFIRMED_ITEM, INACTIVE_ITEM, ITEM_DEFINITIONS, ItemKind, ItemStatus, MANUAL_KINDS, isMainItem, isTracked } from './item-kinds'
+import { CONFIRMED_ITEM, INACTIVE_ITEM, ITEM_DEFINITIONS, ItemKind, ItemStatus, MANUAL_KINDS, isGift, isMainLine, isTracked } from './item-kinds'
 
 /**
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
@@ -32,6 +32,7 @@ export interface IItemFields {
 export interface IItemState {
   kind: string
   status: string
+  details?: Record<string, unknown> | null
 }
 
 const CLOSED_ORDERS: string[] = [OrderStatus.Cancelled, OrderStatus.Completed]
@@ -98,7 +99,8 @@ export function firstStatusFor(orderStatus: string, kind: string): ItemStatus {
 }
 
 export function assertEditable(item: IItemState): void {
-  if (isMainItem(item.kind)) throw new ConflictException('The main service follows the order details')
+  if (isMainLine(item)) throw new ConflictException('The main service follows the order details')
+  if (isGift(item)) throw new ConflictException('A gift cannot be changed; remove it and add the gift again')
   if (INACTIVE_ITEM.includes(item.status)) throw new ConflictException('A cancelled service cannot be changed')
   if (item.status === ItemStatus.Issued) throw new ConflictException('An issued service cannot be changed')
 }
@@ -106,16 +108,17 @@ export function assertEditable(item: IItemState): void {
 export type ItemRemoval = 'delete' | 'cancel'
 
 export function removalOf(item: IItemState): ItemRemoval {
-  if (isMainItem(item.kind)) throw new ConflictException('The main service follows the order details')
+  if (isMainLine(item)) throw new ConflictException('The main service follows the order details')
   if (INACTIVE_ITEM.includes(item.status)) throw new ConflictException('This service is already cancelled')
+  if (isGift(item)) return item.status === ItemStatus.Issued ? 'cancel' : 'delete'
   if (!isTracked(item.kind)) return 'delete'
 
   return CONFIRMED_ITEM.includes(item.status) ? 'cancel' : 'delete'
 }
 
 export function assertIssuable(item: IItemState): void {
-  if (isMainItem(item.kind)) throw new ConflictException('The main service is issued with the order')
-  if (!isTracked(item.kind)) throw new ConflictException('This service has no issuing step')
+  if (isMainLine(item)) throw new ConflictException('The main service is issued with the order')
+  if (!isTracked(item.kind) && !isGift(item)) throw new ConflictException('This service has no issuing step')
   if (INACTIVE_ITEM.includes(item.status)) throw new ConflictException('A cancelled service cannot be issued')
   if (item.status === ItemStatus.Issued) throw new ConflictException('This service is already issued')
 }

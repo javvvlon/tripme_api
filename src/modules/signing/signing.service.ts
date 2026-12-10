@@ -16,6 +16,7 @@ import { DocumentKind, OrderDocumentEntity } from '~/modules/orders/order-docume
 import { OrdersService, supplierOf } from '~/modules/orders/orders.service'
 import { DocumentsService } from '~/modules/orders/documents/documents.service'
 import { INACTIVE, KIND_LABELS } from '~/modules/orders/documents/document-lines'
+import { isGift } from '~/modules/orders/items/item-kinds'
 import { isEsimOrder } from '~/modules/orders/items/item-kinds'
 import type { IOrderItemPayload } from '~/modules/orders/items/order-items.service'
 import { PostsService, LEGAL_SLUG_PREFIX } from '~/modules/posts/posts.service'
@@ -571,7 +572,7 @@ export class SigningService implements OnModuleInit {
         children: order.children ?? 0,
       },
       services: items
-        .filter(item => !INACTIVE.includes(item.status))
+        .filter(item => !INACTIVE.includes(item.status) && !isGift(item))
         .map(item => ({
           kind: KIND_LABELS[item.kind] ?? item.kind,
           title: withoutSupplier(item.title || KIND_LABELS[item.kind] || item.kind, suppliers),

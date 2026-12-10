@@ -88,6 +88,18 @@ describe('manual order services', () => {
     expect(() => assertIssuable({ kind: 'visa', status: 'confirmed' })).toThrow('no issuing step')
   })
 
+  it('treats gift lines as extras that are issued by hand and never edited', () => {
+    const gift = { gift: 'plus' }
+
+    expect(() => assertEditable({ kind: 'esim', status: 'confirmed', details: gift })).toThrow('gift cannot be changed')
+    expect(() => assertEditable({ kind: 'esim', status: 'confirmed' })).toThrow('main service')
+    expect(() => assertIssuable({ kind: 'esim', status: 'confirmed', details: gift })).not.toThrow()
+    expect(() => assertIssuable({ kind: 'lounge', status: 'confirmed', details: gift })).not.toThrow()
+    expect(() => assertIssuable({ kind: 'lounge', status: 'confirmed' })).toThrow('no issuing step')
+    expect(removalOf({ kind: 'esim', status: 'confirmed', details: gift })).toBe('delete')
+    expect(removalOf({ kind: 'insurance', status: 'issued', details: gift })).toBe('cancel')
+  })
+
   it('follows the order only where it must', () => {
     expect(followOrderForExtra(ItemStatus.Draft, OrderStatus.Requested)).toBe(ItemStatus.Requested)
     expect(followOrderForExtra(ItemStatus.Confirmed, OrderStatus.Cancelled)).toBe(ItemStatus.Cancelled)

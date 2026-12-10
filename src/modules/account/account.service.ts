@@ -59,7 +59,7 @@ export interface ICustomerOrder {
 export interface ICustomerOrderDetail extends ICustomerOrder {
   history: Array<{ from: string | null, to: string, at: string }>
   documents: IDocumentPayload[]
-  services: Array<{ kind: string, title: string, when: string, price: string, uzs: number | null }>
+  services: Array<{ kind: string, title: string, when: string, price: string, uzs: number | null, gift?: boolean }>
   total_uzs: number
   received_uzs: number
   balance_uzs: number

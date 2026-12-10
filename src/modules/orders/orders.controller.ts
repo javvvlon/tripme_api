@@ -19,7 +19,7 @@ import type { IOrderCreateInput, IOrderPatchInput } from './orders.service'
 import type { IOrderItemInput } from './items/item-rules'
 import { viewerOf } from '~/modules/leads/lead.access'
 import { paperContractAllowed } from '~/modules/signing/signing.rules'
-import { pageRequest } from '~/shared/helpers/pagination'
+import { DEFAULT_PER_PAGE, pageRequest } from '~/shared/helpers/pagination'
 
 /**
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
@@ -112,6 +112,23 @@ export class OrdersController {
     return this.orders.addItem(id, body, viewerOf(claims))
   }
 
+  @Get('gift-esims')
+  @Roles(UserRole.Manager, UserRole.Admin)
+  giftEsims(@Query('state') state?: string, @Query('page') page?: string, @Query('per_page') perPage?: string) {
+    return this.orders.giftEsims(pageRequest(page ?? 1, perPage) ?? { page: 1, perPage: DEFAULT_PER_PAGE, skip: 0 }, state)
+  }
+
+  @Get('orders/:id/gift')
+  giftOffer(@Param('id') id: string, @CurrentUser() claims: IAccessTokenClaims) {
+    return this.orders.giftOffer(id, viewerOf(claims))
+  }
+
+  @Post('orders/:id/gift')
+  @HttpCode(201)
+  addGift(@Param('id') id: string, @Body() body: { tier?: string }, @CurrentUser() claims: IAccessTokenClaims) {
+    return this.orders.addGift(id, body?.tier, viewerOf(claims))
+  }
+
   @Patch('orders/:id/items/:itemId')
   updateItem(
     @Param('id') id: string,
@@ -172,8 +189,9 @@ export class OrdersController {
     @Query('page') page?: string,
     @Query('per_page') perPage?: string,
     @Query('archived') archived?: string,
+    @Query('gift') gift?: string,
   ) {
-    const query = { q, status, manager, archived }
+    const query = { q, status, manager, archived, gift }
     const viewer = viewerOf(claims)
     const request = pageRequest(page, perPage)
 

@@ -1,4 +1,5 @@
 import type { IOrderItemPayload } from '../items/order-items.service'
+import { isGift } from '../items/item-kinds'
 
 /**
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
@@ -9,6 +10,7 @@ export interface IDocumentLine {
   when: string
   price: string
   uzs: number | null
+  gift?: boolean
 }
 
 export interface IDocumentMoney {
@@ -41,6 +43,8 @@ export const KIND_LABELS: Record<string, string> = {
   insurance: 'Страховка',
   excursion: 'Экскурсия',
   visa: 'Виза',
+  esim: 'eSIM',
+  lounge: 'CIP / Fast Track',
 }
 
 export const INACTIVE = ['cancelled', 'rejected']
@@ -63,8 +67,9 @@ export function documentLinesOf(items: IOrderItemPayload[]): IDocumentLine[] {
       kind: KIND_LABELS[item.kind] ?? item.kind,
       title: item.title || KIND_LABELS[item.kind] || item.kind,
       when: [day(item.service_start), day(item.service_end)].filter(Boolean).filter((value, index, all) => all.indexOf(value) === index).join(' — '),
-      price: item.price_amount === null ? '—' : formatAmount(item.price_amount, item.price_currency || 'UZS'),
-      uzs: item.price_uzs,
+      price: isGift(item) ? 'Подарок' : item.price_amount === null ? '—' : formatAmount(item.price_amount, item.price_currency || 'UZS'),
+      uzs: isGift(item) ? null : item.price_uzs,
+      ...(isGift(item) ? { gift: true } : {}),
     }))
 }
 
@@ -80,7 +85,7 @@ export function documentMoneyOf(
   return {
     lines,
     totalUzs: money ? money.totalUzs : lines.reduce((total, line) => total + (line.uzs ?? 0), 0),
-    missingRates: lines.filter(line => line.uzs === null).length,
+    missingRates: lines.filter(line => line.uzs === null && !line.gift).length,
     receivedUzs: money?.receivedUzs ?? 0,
     balanceUzs: money?.balanceUzs ?? 0,
     ratesDate: open ? money!.ratesDate : null,

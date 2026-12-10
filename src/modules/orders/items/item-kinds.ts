@@ -13,6 +13,7 @@ export enum ItemKind {
   Excursion = 'excursion',
   Visa = 'visa',
   Esim = 'esim',
+  Lounge = 'lounge',
 }
 
 export const ITEM_KINDS = Object.values(ItemKind)
@@ -44,11 +45,21 @@ export const ITEM_DEFINITIONS: Record<ItemKind, IItemKindDefinition> = {
   [ItemKind.Excursion]: logged(ItemKind.Excursion),
   [ItemKind.Visa]: logged(ItemKind.Visa),
   [ItemKind.Esim]: tracked(ItemKind.Esim),
+  [ItemKind.Lounge]: logged(ItemKind.Lounge),
 }
 
 export const MAIN_KINDS: string[] = [ItemKind.Package, ItemKind.Esim]
 
 export const isMainItem = (kind: string): boolean => MAIN_KINDS.includes(kind)
+
+export interface IItemLine {
+  kind: string
+  details?: Record<string, unknown> | null
+}
+
+export const isGift = (item: Pick<IItemLine, 'details'>): boolean => typeof item.details?.gift === 'string'
+
+export const isMainLine = (item: IItemLine): boolean => isMainItem(item.kind) && !isGift(item)
 
 export const isEsimOrder = (order: Pick<OrderEntity, 'trip'>): boolean => order.trip?.product === 'esim'
 
@@ -115,7 +126,7 @@ const PACKAGE_TRIP_KEYS = [
   'esim_country', 'esim_plan_id', 'esim_days', 'esim_data_gb',
 ] as const
 
-const endOf = (order: Pick<OrderEntity, 'returnDate' | 'checkIn' | 'nights'>): string | null => {
+export const tripEndOf = (order: Pick<OrderEntity, 'returnDate' | 'checkIn' | 'nights'>): string | null => {
   if (order.returnDate) return order.returnDate
   if (!order.checkIn) return null
 
@@ -150,7 +161,7 @@ export function packageFromOrder(order: OrderEntity): IPackageItemFields {
     supplierRef: order.supplierOrderId ?? '',
     offerId: typeof trip.offer_id === 'string' ? trip.offer_id : String(trip.offer_id ?? ''),
     serviceStart: order.checkIn,
-    serviceEnd: endOf(order),
+    serviceEnd: tripEndOf(order),
     priceAmount: order.priceAmount,
     priceCurrency: order.priceCurrency ?? '',
     requiredForConfirmation: ITEM_DEFINITIONS[kind].requiredForConfirmation,
