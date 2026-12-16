@@ -1,4 +1,5 @@
-import { BadRequestException } from '@nestjs/common'
+import { taskError } from './tasks.errors'
+import type { TaskErrorCode } from './tasks.errors'
 import { seesEveryone } from '~/modules/leads/lead.access'
 import type { IViewer } from '~/modules/leads/lead.access'
 
@@ -114,7 +115,7 @@ export function changesOf(input: ITaskInput, creating: boolean): ITaskChanges {
   if (creating || input.title !== undefined) {
     const title = clean(input.title, TITLE_LIMIT)
 
-    if (!title) throw new BadRequestException('Write what needs to be done')
+    if (!title) throw taskError('task_title_required')
 
     changes.title = title
   }
@@ -122,13 +123,13 @@ export function changesOf(input: ITaskInput, creating: boolean): ITaskChanges {
   if (input.description !== undefined) changes.description = clean(input.description, DESCRIPTION_LIMIT)
 
   if (input.status !== undefined) {
-    if (!TASK_STATUSES.includes(String(input.status))) throw new BadRequestException('Unknown status')
+    if (!TASK_STATUSES.includes(String(input.status))) throw taskError('task_status_unknown')
 
     changes.status = String(input.status)
   }
 
   if (input.priority !== undefined) {
-    if (!TASK_PRIORITIES.includes(String(input.priority))) throw new BadRequestException('Unknown priority')
+    if (!TASK_PRIORITIES.includes(String(input.priority))) throw taskError('task_priority_unknown')
 
     changes.priority = String(input.priority)
   }
@@ -140,7 +141,7 @@ export function changesOf(input: ITaskInput, creating: boolean): ITaskChanges {
   if (input.due_on !== undefined) {
     const due = typeof input.due_on === 'string' ? input.due_on.trim() : ''
 
-    if (due && !DATE.test(due)) throw new BadRequestException('The due date must look like 2026-10-31')
+    if (due && !DATE.test(due)) throw taskError('task_due_format')
 
     changes.dueOn = due || null
   }
@@ -150,7 +151,7 @@ export function changesOf(input: ITaskInput, creating: boolean): ITaskChanges {
   if (input.parent_id !== undefined) {
     const parent = typeof input.parent_id === 'string' ? input.parent_id.trim() : ''
 
-    if (parent && !UUID.test(parent)) throw new BadRequestException('Unknown parent task')
+    if (parent && !UUID.test(parent)) throw taskError('task_parent_missing')
 
     changes.parentId = parent || null
   }
@@ -158,12 +159,12 @@ export function changesOf(input: ITaskInput, creating: boolean): ITaskChanges {
   return changes
 }
 
-export function parentProblem(taskId: string | null, parent: IParentCandidate | null, hasChildren: boolean): string | null {
-  if (!parent) return 'Parent task not found'
-  if (taskId && parent.id === taskId) return 'A task cannot be its own parent'
-  if (parent.parentId) return 'A subtask cannot have subtasks of its own'
-  if (parent.archivedAt) return 'Restore the parent task first'
-  if (hasChildren) return 'A task with subtasks cannot become a subtask'
+export function parentProblem(taskId: string | null, parent: IParentCandidate | null, hasChildren: boolean): TaskErrorCode | null {
+  if (!parent) return 'task_parent_missing'
+  if (taskId && parent.id === taskId) return 'task_parent_self'
+  if (parent.parentId) return 'task_parent_nested'
+  if (parent.archivedAt) return 'task_parent_archived'
+  if (hasChildren) return 'task_has_subtasks'
 
   return null
 }
@@ -171,7 +172,7 @@ export function parentProblem(taskId: string | null, parent: IParentCandidate | 
 export function commentOf(value: unknown): string {
   const body = clean(value, COMMENT_LIMIT)
 
-  if (!body) throw new BadRequestException('The comment is empty')
+  if (!body) throw taskError('task_comment_empty')
 
   return body
 }

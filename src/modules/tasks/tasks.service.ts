@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common'
+import { Injectable } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { In, IsNull, Not, Repository } from 'typeorm'
 import { UserEntity } from '~/modules/auth/entities'
@@ -20,6 +20,7 @@ import {
   taskKey,
 } from './tasks.rules'
 import type { ITaskChanges, ITaskInput } from './tasks.rules'
+import { taskError } from './tasks.errors'
 
 export interface IPerson {
   uuid: string
@@ -226,7 +227,7 @@ export class TasksService {
   async update(id: string, input: ITaskInput, viewer: IViewer): Promise<ITaskPayload> {
     const task = await this.visible(id, viewer)
 
-    if (task.archivedAt) throw new BadRequestException('Restore the task before changing it')
+    if (task.archivedAt) throw taskError('task_archived')
 
     const changes = changesOf(input ?? {}, false)
 
@@ -358,13 +359,13 @@ export class TasksService {
   }
 
   private async checkAssignee(viewer: IViewer, assigneeId: string | null): Promise<void> {
-    if (!canAssignTo(viewer, assigneeId)) throw new ForbiddenException('Only a manager can give a task to someone else')
+    if (!canAssignTo(viewer, assigneeId)) throw taskError('task_assign_forbidden')
 
     if (!assigneeId) return
 
     const user = await this.users.findOne({ where: { id: assigneeId }, select: { id: true, role: true, archivedAt: true } })
 
-    if (!user || !STAFF_ROLES.includes(user.role) || user.archivedAt) throw new BadRequestException('Choose an active team member')
+    if (!user || !STAFF_ROLES.includes(user.role) || user.archivedAt) throw taskError('task_assignee_inactive')
   }
 
   private async checkParent(taskId: string | null, parentId: string, viewer: IViewer): Promise<void> {
@@ -372,7 +373,7 @@ export class TasksService {
     const hasChildren = taskId ? (await this.tasks.count({ where: { parentId: taskId } })) > 0 : false
     const problem = parentProblem(taskId, parent && canSeeTask(viewer, parent) ? parent : null, hasChildren)
 
-    if (problem) throw new BadRequestException(problem)
+    if (problem) throw taskError(problem)
   }
 
   private async keysOf(ids: Array<string | null>): Promise<Map<string, string>> {
@@ -388,7 +389,7 @@ export class TasksService {
   private async visible(id: string, viewer: IViewer): Promise<TaskEntity> {
     const task = /^[0-9a-f-]{36}$/i.test(id) ? await this.tasks.findOne({ where: { id } }) : null
 
-    if (!task || !canSeeTask(viewer, task)) throw new NotFoundException('Task not found')
+    if (!task || !canSeeTask(viewer, task)) throw taskError('task_not_found')
 
     return task
   }
