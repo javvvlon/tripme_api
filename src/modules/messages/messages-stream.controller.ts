@@ -7,6 +7,7 @@ import { TokenService } from '~/modules/auth/services/token.service'
 import { UserRole } from '~/modules/auth/contracts/auth'
 import { seesEveryone, viewerOf } from '~/modules/leads/lead.access'
 import { MessagesHub } from './messages.hub'
+import { SupplierPrivacyService } from '~/modules/suppliers/privacy/supplier-privacy.service'
 import { MessagesService } from './messages.service'
 import type { HubEvent } from './messages.hub'
 import type { IAccessTokenClaims } from '~/modules/auth/contracts/auth'
@@ -24,6 +25,7 @@ export class MessagesStreamController {
     private readonly tokens: TokenService,
     private readonly hub: MessagesHub,
     private readonly messages: MessagesService,
+    private readonly privacy: SupplierPrivacyService,
   ) {}
 
   @Post('stream-ticket')
@@ -43,7 +45,7 @@ export class MessagesStreamController {
 
     const events = this.hub.events.pipe(
       mergeMap(event => from(relevant(event)).pipe(filter(Boolean), map(() => event))),
-      map(event => ({ data: event }) as MessageEvent),
+      map(event => ({ data: claims.role === UserRole.Client ? this.privacy.privacy().scrubField(event, 'quote') : event }) as MessageEvent),
     )
 
     const heartbeat = interval(HEARTBEAT_MS).pipe(map(() => ({ data: { type: 'ping' } }) as MessageEvent))

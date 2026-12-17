@@ -1,4 +1,5 @@
 import { Controller, Get, Param, Query } from '@nestjs/common'
+import { SupplierPrivacyService } from '~/modules/suppliers/privacy/supplier-privacy.service'
 import { PostsService } from './posts.service'
 
 /**
@@ -6,17 +7,20 @@ import { PostsService } from './posts.service'
  */
 @Controller('posts')
 export class PostsController {
-  constructor(private readonly posts: PostsService) {}
+  constructor(
+    private readonly posts: PostsService,
+    private readonly privacy: SupplierPrivacyService,
+  ) {}
 
   @Get()
-  list(@Query('limit') limit?: string) {
+  async list(@Query('limit') limit?: string) {
     const take = Number(limit)
 
-    return this.posts.published(Number.isFinite(take) && take > 0 ? Math.min(take, 50) : 12)
+    return this.privacy.privacy().scrubField(await this.posts.published(Number.isFinite(take) && take > 0 ? Math.min(take, 50) : 12), 'tour')
   }
 
   @Get(':slug')
-  one(@Param('slug') slug: string) {
-    return this.posts.bySlug(slug)
+  async one(@Param('slug') slug: string) {
+    return this.privacy.privacy().scrubField(await this.posts.bySlug(slug), 'tour')
   }
 }

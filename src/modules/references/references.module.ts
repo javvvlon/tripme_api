@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common'
+import { AuthModule } from '~/modules/auth/auth.module'
 import { SuppliersModule } from '~/modules/suppliers/suppliers.module'
 import { OperatorsModule } from '~/modules/operators/operators.module'
 import { ReferencesController } from './references.controller'
@@ -10,7 +11,7 @@ import { RatesService } from './rates.service'
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
  */
 @Module({
-  imports: [SuppliersModule, OperatorsModule],
+  imports: [SuppliersModule, OperatorsModule, AuthModule],
   controllers: [ReferencesController],
   providers: [CalendarService, RouteLookupService, RatesService],
   exports: [RatesService, RouteLookupService],

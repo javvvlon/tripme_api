@@ -4,6 +4,7 @@ import { RolesGuard } from '~/modules/auth/guards/roles.guard'
 import { CurrentUser, Roles } from '~/modules/auth/decorators'
 import { UserRole } from '~/modules/auth/contracts/auth'
 import { viewerOf } from '~/modules/leads/lead.access'
+import { SupplierPrivacyService } from '~/modules/suppliers/privacy/supplier-privacy.service'
 import { MessagesService } from './messages.service'
 import type { IAccessTokenClaims } from '~/modules/auth/contracts/auth'
 import type { IQuoteInput } from './messages.service'
@@ -16,11 +17,14 @@ import type { VariantDecision } from './quote.rules'
 @UseGuards(AuthGuard, RolesGuard)
 @Roles(UserRole.Client)
 export class ClientMessagesController {
-  constructor(private readonly messages: MessagesService) {}
+  constructor(
+    private readonly messages: MessagesService,
+    private readonly privacy: SupplierPrivacyService,
+  ) {}
 
   @Get()
-  thread(@CurrentUser() claims: IAccessTokenClaims) {
-    return this.messages.clientThread(claims.sub)
+  async thread(@CurrentUser() claims: IAccessTokenClaims) {
+    return this.privacy.privacy().scrubField(await this.messages.clientThread(claims.sub), 'quote')
   }
 
   @Get('unread')
@@ -36,13 +40,13 @@ export class ClientMessagesController {
 
   @Post(':id/variants/:n')
   @HttpCode(200)
-  answer(
+  async answer(
     @CurrentUser() claims: IAccessTokenClaims,
     @Param('id', ParseUUIDPipe) id: string,
     @Param('n', ParseIntPipe) n: number,
     @Body() body: { decision?: VariantDecision },
   ) {
-    return this.messages.answerQuote(claims.sub, id, n, body?.decision as VariantDecision)
+    return this.privacy.privacy().scrubField(await this.messages.answerQuote(claims.sub, id, n, body?.decision as VariantDecision), 'quote')
   }
 }
 

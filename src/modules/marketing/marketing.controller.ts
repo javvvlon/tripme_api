@@ -6,6 +6,7 @@ import { CurrentUser, Roles } from '~/modules/auth/decorators'
 import { UserRole } from '~/modules/auth/contracts/auth'
 import type { IAccessTokenClaims } from '~/modules/auth/contracts/auth'
 import { DEFAULT_PER_PAGE, pageRequest } from '~/shared/helpers/pagination'
+import { SupplierPrivacyService } from '~/modules/suppliers/privacy/supplier-privacy.service'
 import { MarketingService } from './marketing.service'
 import { BotIntakeService } from './intake/bot.service'
 import type { ITelegramUpdate } from './intake/bot'
@@ -18,11 +19,14 @@ import type { IPublishFiles } from './telegram.publisher'
  */
 @Controller('marketing')
 export class MarketingController {
-  constructor(private readonly marketing: MarketingService) {}
+  constructor(
+    private readonly marketing: MarketingService,
+    private readonly privacy: SupplierPrivacyService,
+  ) {}
 
   @Get('p/:code')
-  selection(@Param('code') code: string) {
-    return this.marketing.publicView(code)
+  async selection(@Param('code') code: string) {
+    return this.privacy.privacy().scrubField(await this.marketing.publicView(code), 'tours')
   }
 }
 

@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto'
 import type { IUzumConfig } from './uzum.config'
 import type { IUzumCart, IUzumRemote } from './uzum.rules'
 
@@ -15,6 +14,7 @@ export interface IUzumRegisterInput {
   sessionSecs: number
   locale: string
   cart: IUzumCart | null
+  operationId: string
 }
 
 export interface IUzumRegistered {
@@ -60,22 +60,22 @@ export class UzumClient {
 
     if (input.cart) body.merchantParams = { cart: input.cart }
 
-    return this.call<IUzumRegistered>('/api/v1/payment/register', body, input.locale, true)
+    return this.call<IUzumRegistered>('/api/v1/payment/register', body, input.locale, input.operationId)
   }
 
   status(orderId: string): Promise<IUzumRemote> {
-    return this.call<IUzumRemote>('/api/v1/payment/getOrderStatus', { orderId }, null, false)
+    return this.call<IUzumRemote>('/api/v1/payment/getOrderStatus', { orderId }, null, null)
   }
 
-  refund(orderId: string, amount: number, cart: IUzumCart | null): Promise<{ operationId: string }> {
+  refund(orderId: string, amount: number, cart: IUzumCart | null, operation: string): Promise<{ operationId: string }> {
     const body: Record<string, unknown> = { orderId, amount }
 
     if (cart) body.cart = { total: cart.total, items: cart.items.map(item => ({ productId: item.productId, quantity: item.quantity, receiptParams: item.receiptParams })) }
 
-    return this.call<{ operationId: string }>('/api/v1/acquiring/refund', body, null, true)
+    return this.call<{ operationId: string }>('/api/v1/acquiring/refund', body, null, operation)
   }
 
-  private async call<T>(path: string, body: Record<string, unknown>, locale: string | null, write: boolean): Promise<T> {
+  private async call<T>(path: string, body: Record<string, unknown>, locale: string | null, operation: string | null): Promise<T> {
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
       'X-Terminal-Id': this.config.terminalId,
@@ -83,7 +83,7 @@ export class UzumClient {
     }
 
     if (locale) headers['Content-Language'] = locale
-    if (write) headers['X-Operation-Id'] = randomUUID()
+    if (operation) headers['X-Operation-Id'] = operation
 
     const response = await this.fetcher(`${this.config.baseUrl}${path}`, {
       method: 'POST',

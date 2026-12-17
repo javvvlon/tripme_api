@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { UzumReceiptType } from './uzum.config'
 import type { IUzumConfig } from './uzum.config'
 
@@ -211,3 +212,49 @@ export function planSync(local: IUzumSyncState, remote: IUzumRemote): IUzumSyncP
 }
 
 export const isPaid = (state: string): boolean => state === UzumPaymentState.Paid || state === UzumPaymentState.Refunded
+
+export const REUSE_MARGIN_SECS = 60
+
+export interface IOpenPayment {
+  kind: string
+  amountUzs: string
+  state: string
+  redirectUrl: string
+  uzumOrderId: string | null
+  createdAt: Date
+}
+
+export function reusablePayment<T extends IOpenPayment>(rows: T[], kind: UzumPayKind, amountUzs: number, now: Date, sessionSecs: number): T | null {
+  const freshSince = now.getTime() - Math.max(0, sessionSecs - REUSE_MARGIN_SECS) * 1000
+
+  return rows
+    .filter(row => row.kind === kind
+      && Number(row.amountUzs) === amountUzs
+      && row.state === UzumPaymentState.Registered
+      && Boolean(row.redirectUrl)
+      && Boolean(row.uzumOrderId)
+      && row.createdAt.getTime() > freshSince)
+    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0] ?? null
+}
+
+export function nextSequence(numbers: string[], orderNo: number): number {
+  const prefix = `${orderRef(orderNo)}-`
+  const used = numbers
+    .filter(number => number.startsWith(prefix))
+    .map(number => Number(number.slice(prefix.length)))
+    .filter(Number.isInteger)
+
+  return Math.max(0, ...used) + 1
+}
+
+export function operationId(seed: string): string {
+  const hex = createHash('sha256').update(`tripme:uzum:${seed}`).digest('hex')
+  const variant = ((Number.parseInt(hex[16]!, 16) & 0x3) | 0x8).toString(16)
+
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20, 32)}`
+}
+
+export const registerOperation = (number: string): string => operationId(`register:${number}`)
+
+export const refundOperation = (number: string, refundedUzs: number, amountUzs: number): string =>
+  operationId(`refund:${number}:${refundedUzs}:${amountUzs}`)

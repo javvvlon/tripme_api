@@ -77,3 +77,62 @@ export function withoutSupplier(text: string, names: Array<string | null | undef
     .replace(/\s+([,:])/g, '$1')
     .trim()
 }
+
+export interface ISupplierScrubber {
+  find(text: string): string | null
+  strip(text: string): string
+}
+
+const tidy = (text: string): string => text
+  .replace(/\(\s*\)|\[\s*\]|«\s*»|"\s*"/g, '')
+  .replace(repeated, '$1')
+  .replace(edges, '')
+  .replace(/\s{2,}/g, ' ')
+  .replace(/\s+([,:])/g, '$1')
+  .trim()
+
+export function supplierScrubber(names: Array<string | null | undefined>): ISupplierScrubber {
+  const clean = [...new Set(names.map(name => (name ?? '').trim()).filter(name => name.length >= 3))]
+  const digits = clean.filter(name => /^\d+$/.test(name) && name.length >= 9)
+  const words = clean.filter(name => !/^\d+$/.test(name))
+    .map(name => name.split(/[\s\-_.&]+/).filter(Boolean).map(escapeRegExp).join('[\\s\\-_.&]*'))
+    .filter(Boolean)
+    .sort((a, b) => b.length - a.length)
+
+  const wordRule = words.length ? new RegExp(`(^|[^\\p{L}\\p{N}])(${words.join('|')})(?=$|[^\\p{L}\\p{N}])`, 'giu') : null
+  const digitRule = digits.length ? new RegExp(`(^|\\D)(${digits.join('|')})(?=\\D|$)`, 'g') : null
+
+  const lodging = (text: string, start: number, end: number): boolean =>
+    LODGING_AFTER.test(text.slice(end)) || LODGING_BEFORE.test(text.slice(0, start))
+
+  const find = (text: string): string | null => {
+    if (!text) return null
+
+    for (const match of wordRule ? text.matchAll(wordRule) : []) {
+      const start = (match.index ?? 0) + match[1]!.length
+      const end = start + match[2]!.length
+
+      if (!lodging(text, start, end)) return match[2]!
+    }
+
+    return digitRule ? (text.match(new RegExp(digitRule.source))?.[2] ?? null) : null
+  }
+
+  const strip = (text: string): string => {
+    if (!find(text)) return text
+
+    let out = wordRule
+      ? text.replace(wordRule, (whole, lead: string, name: string, offset: number, source: string) => {
+          const start = offset + lead.length
+
+          return lodging(source, start, start + name.length) ? whole : lead
+        })
+      : text
+
+    if (digitRule) out = out.replace(digitRule, '$1')
+
+    return tidy(out)
+  }
+
+  return { find, strip }
+}

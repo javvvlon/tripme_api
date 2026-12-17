@@ -8,6 +8,7 @@ import { CurrentUser, Roles } from '~/modules/auth/decorators'
 import { UserRole } from '~/modules/auth/contracts/auth'
 import { OrdersService } from '~/modules/orders/orders.service'
 import { viewerOf } from '~/modules/leads/lead.access'
+import { SupplierPrivacyService } from '~/modules/suppliers/privacy/supplier-privacy.service'
 import { AccountService } from './account.service'
 import type { IAccessTokenClaims } from '~/modules/auth/contracts/auth'
 import type { ITravellerInput } from './traveller.rules'
@@ -19,7 +20,10 @@ import type { ITravellerInput } from './traveller.rules'
 @UseGuards(AuthGuard, RolesGuard)
 @Roles(UserRole.Client)
 export class AccountController {
-  constructor(private readonly account: AccountService) {}
+  constructor(
+    private readonly account: AccountService,
+    private readonly privacy: SupplierPrivacyService,
+  ) {}
 
   @Get('orders')
   orders(@CurrentUser() claims: IAccessTokenClaims) {
@@ -27,8 +31,10 @@ export class AccountController {
   }
 
   @Get('orders/:id')
-  order(@CurrentUser() claims: IAccessTokenClaims, @Param('id') id: string) {
-    return this.account.one(claims.sub, id)
+  async order(@CurrentUser() claims: IAccessTokenClaims, @Param('id') id: string) {
+    const privacy = this.privacy.privacy()
+
+    return privacy.scrubField(privacy.scrubField(await this.account.one(claims.sub, id), 'services'), 'documents')
   }
 
   @Post('orders/:id/documents')

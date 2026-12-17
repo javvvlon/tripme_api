@@ -12,6 +12,7 @@ interface ISecretRow {
   id: string
   api_key: string
   api_secret: string
+  api_login: string
 }
 
 async function main(): Promise<void> {
@@ -21,8 +22,9 @@ async function main(): Promise<void> {
 
   try {
     const db = app.get(DataSource)
-    const rows: ISecretRow[] = await db.query('select id, api_key, api_secret from operators')
-    const plain = rows.filter(row => (row.api_key && !isSealed(row.api_key)) || (row.api_secret && !isSealed(row.api_secret)))
+    const rows: ISecretRow[] = await db.query('select id, api_key, api_secret, api_login from operators')
+    const open = (value: string): boolean => Boolean(value) && !isSealed(value)
+    const plain = rows.filter(row => open(row.api_key) || open(row.api_secret) || open(row.api_login))
 
     log.log(`${rows.length} operators, ${plain.length} with plaintext credentials`)
 
@@ -32,7 +34,7 @@ async function main(): Promise<void> {
     }
 
     for (const row of plain) {
-      await db.query('update operators set api_key = $1, api_secret = $2 where id = $3', [seal(row.api_key), seal(row.api_secret), row.id])
+      await db.query('update operators set api_key = $1, api_secret = $2, api_login = $3 where id = $4', [seal(row.api_key), seal(row.api_secret), seal(row.api_login), row.id])
     }
 
     log.log(`encrypted ${plain.length}`)

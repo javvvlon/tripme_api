@@ -1,4 +1,8 @@
-import { Controller, Get, Inject, Query } from '@nestjs/common'
+import { Controller, Get, Inject, Query, UseGuards } from '@nestjs/common'
+import { AuthGuard } from '~/modules/auth/guards/auth.guard'
+import { RolesGuard } from '~/modules/auth/guards/roles.guard'
+import { Roles } from '~/modules/auth/decorators'
+import { UserRole } from '~/modules/auth/contracts/auth'
 import { SUPPLIERS } from '~/modules/suppliers/base/tokens'
 import { CalendarService } from './calendar.service'
 import { RouteLookupService } from './route-lookup.service'
@@ -33,6 +37,8 @@ export class ReferencesController {
   }
 
   @Get('suppliers')
+  @UseGuards(AuthGuard, RolesGuard)
+  @Roles(UserRole.Agent, UserRole.Manager, UserRole.Admin)
   suppliers_() {
     return {
       items: this.suppliers.map(supplier => ({

@@ -15,6 +15,7 @@ import { agesOf, partyOf } from './lead.party'
 import { QUEUE_STATUSES, STAFF_ROLES, canSeeLead, seesEveryone } from './lead.access'
 import type { IViewer } from './lead.access'
 import { assertArchived, orderHasMoney } from '~/shared/helpers/archive'
+import { SupplierPrivacyService } from '~/modules/suppliers/privacy/supplier-privacy.service'
 
 export interface ILeadRemovalHook {
   check: (leadId: string) => Promise<void>
@@ -242,9 +243,26 @@ export class LeadsService {
     private readonly events: Repository<LeadEventEntity>,
     @InjectRepository(UserEntity)
     private readonly users: Repository<UserEntity>,
+    private readonly privacy: SupplierPrivacyService,
   ) {}
 
   private guard: ((leadId: string, next: string) => Promise<void>) | null = null
+
+  private restoreTrip(trip: ILeadTripInput): ILeadTripInput {
+    const privacy = this.privacy.privacy()
+    const raw = trip as Record<string, unknown>
+    const offerId = privacy.realOfferId(raw.offer_id)
+    const fromOffer = typeof offerId === 'string' ? privacy.realId(offerId.split(':')[0]) : null
+    const supplierId = privacy.realId(typeof raw.supplier_id === 'string' ? raw.supplier_id : null) ?? fromOffer
+
+    if (!supplierId && offerId === raw.offer_id) return trip
+
+    return {
+      ...trip,
+      ...(typeof offerId === 'string' ? { offer_id: offerId } : {}),
+      ...(supplierId ? { supplier_id: supplierId, supplier_name: trip.supplier_name || this.privacy.supplierName(supplierId) || undefined } : {}),
+    } as ILeadTripInput
+  }
 
   registerStatusGuard(guard: (leadId: string, next: string) => Promise<void>): void {
     this.guard = guard
@@ -338,7 +356,7 @@ export class LeadsService {
 
       if (!answer.accepted || lead.archivedAt || !text(answer.trip.hotel_name, 240)) return
 
-      Object.assign(lead, tripColumns(answer.trip))
+      Object.assign(lead, tripColumns(this.restoreTrip(answer.trip)))
 
       if (count(answer.trip.adults)) Object.assign(lead, tripParty(answer.trip))
       if (!lead.destination) lead.destination = text(answer.trip.route_to_label, 120) || lead.routeTo
@@ -390,7 +408,7 @@ export class LeadsService {
       budgetCurrency: text(input.budget_currency, 8),
       managerId: source === LeadSource.Manual ? actorId : null,
       userId,
-      ...tripColumns(trip),
+      ...tripColumns(this.restoreTrip(trip)),
       ...partyOf(adults, ages, count(trip.children)),
       consentAt: input.consent === true ? new Date() : null,
     })
@@ -580,7 +598,7 @@ export class LeadsService {
       if (input.trip && typeof input.trip === 'object') {
         if (!text(input.trip.hotel_name, 240)) throw new BadRequestException('A tour needs a hotel')
 
-        Object.assign(lead, tripColumns(input.trip))
+        Object.assign(lead, tripColumns(this.restoreTrip(input.trip)))
 
         if (count(input.trip.adults)) Object.assign(lead, tripParty(input.trip))
         if (!lead.destination) lead.destination = text(input.trip.route_to_label, 120) || lead.routeTo

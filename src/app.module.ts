@@ -30,6 +30,7 @@ import { HealthModule } from '~/shared/health/health.module'
 import { MessagingModule } from '~/shared/messaging/messaging.module'
 import { CacheModule } from '~/shared/cache/cache.module'
 import { SigningModule } from '~/modules/signing/signing.module'
+import { SupplierPrivacyModule } from '~/modules/suppliers/privacy/supplier-privacy.module'
 
 /**
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
@@ -41,6 +42,7 @@ import { SigningModule } from '~/modules/signing/signing.module'
     CacheModule,
     MessagingModule,
     DatabaseModule,
+    SupplierPrivacyModule,
     StorageModule,
     RevalidationModule,
     SearchModule,

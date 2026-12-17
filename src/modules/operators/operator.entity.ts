@@ -41,7 +41,7 @@ export class OperatorEntity {
   @Column({ name: 'api_secret', type: 'text', default: '', select: false, transformer: sealedColumn })
   apiSecret!: string
 
-  @Column({ name: 'api_login', type: 'text', default: '' })
+  @Column({ name: 'api_login', type: 'text', default: '', transformer: sealedColumn })
   apiLogin!: string
 
   @Column({ type: 'text', default: '' })
