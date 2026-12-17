@@ -59,7 +59,23 @@ export interface IOffer {
 
 export type OfferProduct = 'hotel' | 'excursion'
 
+const PRESENTED_ONLY = ['mealPlan', 'hotelKey', 'hot', 'hotel'] as const
+
+const rawOffer = (payload: IOffer): IOffer => {
+  if (!PRESENTED_ONLY.some(key => key in payload)) return payload
+
+  const raw = { ...payload } as Record<string, unknown>
+
+  for (const key of PRESENTED_ONLY) delete raw[key]
+
+  return raw as unknown as IOffer
+}
+
 export class Offer extends Model<IOffer> {
+  public constructor(payload: IOffer) {
+    super(rawOffer(payload))
+  }
+
   public isBookable(): boolean {
     return this.get('availability') === Availability.Available
   }

@@ -482,7 +482,7 @@ export abstract class SamoSupplier extends BaseSupplier<SamoQuery, SamoRow> {
     if (!rate) return offer
 
     return new Offer({
-      ...offer.toObject(),
+      ...offer.payload(),
       price: {
         ...price,
         converted: {
