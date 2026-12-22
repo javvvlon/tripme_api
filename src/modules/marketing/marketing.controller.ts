@@ -2,8 +2,7 @@ import { Body, Controller, Delete, Get, Headers, HttpCode, Param, Patch, Post, P
 import { FileFieldsInterceptor } from '@nestjs/platform-express'
 import { AuthGuard } from '~/modules/auth/guards/auth.guard'
 import { RolesGuard } from '~/modules/auth/guards/roles.guard'
-import { CurrentUser, Roles } from '~/modules/auth/decorators'
-import { UserRole } from '~/modules/auth/contracts/auth'
+import { Can, CurrentUser } from '~/modules/auth/decorators'
 import type { IAccessTokenClaims } from '~/modules/auth/contracts/auth'
 import { DEFAULT_PER_PAGE, pageRequest } from '~/shared/helpers/pagination'
 import { SupplierPrivacyService } from '~/modules/suppliers/privacy/supplier-privacy.service'
@@ -32,7 +31,7 @@ export class MarketingController {
 
 @Controller('cms/marketing/selections')
 @UseGuards(AuthGuard, RolesGuard)
-@Roles(UserRole.Agent, UserRole.Manager, UserRole.Admin)
+@Can('marketing')
 export class MarketingCmsController {
   constructor(private readonly marketing: MarketingService) {}
 
@@ -47,6 +46,7 @@ export class MarketingCmsController {
   }
 
   @Post()
+  @Can('marketing.edit')
   @HttpCode(201)
   create(@Body() body: { title?: unknown, tours?: unknown }, @CurrentUser() claims: IAccessTokenClaims) {
     return this.marketing.create(body, claims.sub)
@@ -58,40 +58,47 @@ export class MarketingCmsController {
   }
 
   @Patch(':id')
+  @Can('marketing.edit')
   patch(@Param('id') id: string, @Body() body: Record<string, unknown>) {
     return this.marketing.patch(id, body ?? {})
   }
 
   @Post(':id/recheck')
+  @Can('marketing.edit')
   @HttpCode(200)
   recheck(@Param('id') id: string) {
     return this.marketing.recheck(id)
   }
 
   @Post(':id/copy')
+  @Can('marketing.edit')
   @HttpCode(200)
   write(@Param('id') id: string, @Body() body: { languages?: unknown }) {
     return this.marketing.write(id, body ?? {})
   }
 
   @Post(':id/templates')
+  @Can('marketing.edit')
   @HttpCode(200)
   designTemplates(@Param('id') id: string) {
     return this.marketing.designTemplates(id)
   }
 
   @Post(':id/background')
+  @Can('marketing.edit')
   @HttpCode(200)
   paint(@Param('id') id: string) {
     return this.marketing.paint(id)
   }
 
   @Patch(':id/background')
+  @Can('marketing.edit')
   useBackground(@Param('id') id: string, @Body() body: { url?: unknown }) {
     return this.marketing.useBackground(id, body ?? {})
   }
 
   @Post(':id/publish')
+  @Can('marketing.edit')
   @HttpCode(200)
   @UseInterceptors(FileFieldsInterceptor([{ name: 'image', maxCount: 1 }, { name: 'video', maxCount: 1 }], { limits: { fileSize: MAX_VIDEO_BYTES, files: 1 } }))
   publish(
@@ -104,18 +111,21 @@ export class MarketingCmsController {
   }
 
   @Post(':id/archive')
+  @Can('marketing.edit')
   @HttpCode(200)
   archive(@Param('id') id: string, @CurrentUser() claims: IAccessTokenClaims) {
     return this.marketing.setArchived(id, claims.sub, true)
   }
 
   @Post(':id/restore')
+  @Can('marketing.edit')
   @HttpCode(200)
   restore(@Param('id') id: string, @CurrentUser() claims: IAccessTokenClaims) {
     return this.marketing.setArchived(id, claims.sub, false)
   }
 
   @Delete(':id')
+  @Can('marketing.edit')
   @HttpCode(204)
   async remove(@Param('id') id: string): Promise<void> {
     await this.marketing.remove(id)
@@ -124,7 +134,7 @@ export class MarketingCmsController {
 
 @Controller('cms/marketing/settings')
 @UseGuards(AuthGuard, RolesGuard)
-@Roles(UserRole.Agent, UserRole.Manager, UserRole.Admin)
+@Can('marketing')
 export class MarketingSettingsController {
   constructor(private readonly marketing: MarketingService) {}
 
@@ -134,7 +144,7 @@ export class MarketingSettingsController {
   }
 
   @Put()
-  @Roles(UserRole.Manager, UserRole.Admin)
+  @Can('marketing.settings')
   save(@Body() body: { voice?: unknown, contacts?: unknown, footer?: unknown, visual?: unknown }, @CurrentUser() claims: IAccessTokenClaims) {
     return this.marketing.saveSettings(body ?? {}, claims.sub)
   }
@@ -142,7 +152,7 @@ export class MarketingSettingsController {
 
 @Controller('cms/marketing/templates')
 @UseGuards(AuthGuard, RolesGuard)
-@Roles(UserRole.Agent, UserRole.Manager, UserRole.Admin)
+@Can('marketing')
 export class MarketingTemplatesController {
   constructor(private readonly marketing: MarketingService) {}
 
@@ -152,12 +162,14 @@ export class MarketingTemplatesController {
   }
 
   @Post()
+  @Can('marketing.edit')
   @HttpCode(201)
   save(@Body() body: { name?: unknown, spec?: unknown }, @CurrentUser() claims: IAccessTokenClaims) {
     return this.marketing.saveTemplate(body ?? {}, claims.sub)
   }
 
   @Post(':id/archive')
+  @Can('marketing.edit')
   @HttpCode(200)
   archive(@Param('id') id: string, @CurrentUser() claims: IAccessTokenClaims) {
     return this.marketing.archiveTemplate(id, claims.sub)
@@ -181,7 +193,7 @@ export class MarketingTelegramController {
 
 @Controller('cms/marketing/bot')
 @UseGuards(AuthGuard, RolesGuard)
-@Roles(UserRole.Agent, UserRole.Manager, UserRole.Admin)
+@Can('marketing.edit')
 export class MarketingBotController {
   constructor(private readonly bot: BotIntakeService) {}
 

@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, Param, ParseIntPipe, ParseUUIDPipe, Post, Query, UseGuards } from '@nestjs/common'
 import { AuthGuard } from '~/modules/auth/guards/auth.guard'
 import { RolesGuard } from '~/modules/auth/guards/roles.guard'
-import { CurrentUser, Roles } from '~/modules/auth/decorators'
+import { Can, CurrentUser, Roles } from '~/modules/auth/decorators'
 import { UserRole } from '~/modules/auth/contracts/auth'
 import { viewerOf } from '~/modules/leads/lead.access'
 import { SupplierPrivacyService } from '~/modules/suppliers/privacy/supplier-privacy.service'
@@ -52,7 +52,7 @@ export class ClientMessagesController {
 
 @Controller('cms')
 @UseGuards(AuthGuard, RolesGuard)
-@Roles(UserRole.Agent, UserRole.Manager, UserRole.Admin)
+@Can('messages')
 export class StaffMessagesController {
   constructor(private readonly messages: MessagesService) {}
 

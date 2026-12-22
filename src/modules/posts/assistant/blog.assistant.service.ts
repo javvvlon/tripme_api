@@ -55,7 +55,7 @@ export class BlogAssistantService {
     private readonly media: MediaService,
   ) {}
 
-  async assist(input: { text?: unknown, history?: unknown, post_id?: unknown }, actorId: string): Promise<IBlogAssistantAnswer> {
+  async assist(input: { text?: unknown, history?: unknown, post_id?: unknown }, actorId: string, publisher: boolean): Promise<IBlogAssistantAnswer> {
     if (!this.gemini.configured) throw new ServiceUnavailableException('GEMINI_API_KEY is not set')
 
     const text = typeof input.text === 'string' ? input.text.trim().slice(0, MAX_PROMPT) : ''
@@ -91,7 +91,7 @@ export class BlogAssistantService {
 
         return value ? [{ locale, title: value.title, excerpt: value.excerpt, body, badge_label: value.badge_label || null }] : []
       }),
-    })
+    }, publisher)
 
     const post = await this.posts.findOneOrFail({ where: { id } })
     const placedCount = (pictures.byLocale.ru ?? []).filter(image => image.section > 0).length

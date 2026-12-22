@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common'
+import { publishForbidden } from '~/modules/auth/rules/access.errors'
 import { InjectRepository } from '@nestjs/typeorm'
 import { Brackets, In, Not, Repository } from 'typeorm'
 import { pageOf } from '~/shared/helpers/pagination'
@@ -154,10 +155,11 @@ export class PostsAdminService {
     return this.one(saved.id)
   }
 
-  async update(id: string, input: IPostInput): Promise<IPostAdminPayload> {
+  async update(id: string, input: IPostInput, publisher: boolean): Promise<IPostAdminPayload> {
     const post = await this.posts.findOne({ where: { id }, relations: { translations: true, author: true } })
 
     if (!post) throw new NotFoundException('Post not found')
+    if (!publisher && (post.isPublished || input.is_published)) throw publishForbidden()
 
     if (input.slug !== undefined) {
       const slug = this.normaliseSlug(input.slug)
@@ -209,7 +211,9 @@ export class PostsAdminService {
     return this.one(id)
   }
 
-  async remove(id: string): Promise<{ removed: boolean }> {
+  async remove(id: string, publisher: boolean): Promise<{ removed: boolean }> {
+    if (!publisher && await this.posts.exists({ where: { id, isPublished: true } })) throw publishForbidden()
+
     const result = await this.posts.delete({ id })
 
     if (!result.affected) throw new NotFoundException('Post not found')

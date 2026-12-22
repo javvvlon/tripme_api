@@ -1,8 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, UseFilters, UseGuards } from '@nestjs/common'
 import { AuthGuard } from '~/modules/auth/guards/auth.guard'
 import { RolesGuard } from '~/modules/auth/guards/roles.guard'
-import { CurrentUser, Roles } from '~/modules/auth/decorators'
-import { UserRole } from '~/modules/auth/contracts/auth'
+import { Can, CurrentUser } from '~/modules/auth/decorators'
 import type { IAccessTokenClaims } from '~/modules/auth/contracts/auth'
 import { viewerOf } from '~/modules/leads/lead.access'
 import { TasksService } from './tasks.service'
@@ -15,7 +14,7 @@ import { TaskErrorFilter } from './tasks.errors'
 @Controller('cms/tasks')
 @UseGuards(AuthGuard, RolesGuard)
 @UseFilters(TaskErrorFilter)
-@Roles(UserRole.Agent, UserRole.Manager, UserRole.Admin)
+@Can('tasks')
 export class TasksController {
   constructor(private readonly tasks: TasksService) {}
 
@@ -27,6 +26,11 @@ export class TasksController {
   @Get('summary')
   summary(@CurrentUser() claims: IAccessTokenClaims) {
     return this.tasks.summary(viewerOf(claims))
+  }
+
+  @Get('people')
+  people() {
+    return this.tasks.colleagues()
   }
 
   @Get()

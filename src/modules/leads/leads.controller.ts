@@ -2,8 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, Use
 import { AuthGuard } from '~/modules/auth/guards/auth.guard'
 import { OptionalAuthGuard } from '~/modules/auth/guards/optional-auth.guard'
 import { RolesGuard } from '~/modules/auth/guards/roles.guard'
-import { CurrentUser, Roles } from '~/modules/auth/decorators'
-import { UserRole } from '~/modules/auth/contracts/auth'
+import { Can, CurrentUser } from '~/modules/auth/decorators'
 import type { IAccessTokenClaims } from '~/modules/auth/contracts/auth'
 import { LEAD_STATUSES, LeadSource } from './lead.entity'
 import { LeadsService } from './leads.service'
@@ -29,7 +28,7 @@ export class LeadsController {
 
 @Controller('cms/leads')
 @UseGuards(AuthGuard, RolesGuard)
-@Roles(UserRole.Agent, UserRole.Manager, UserRole.Admin)
+@Can('leads')
 export class LeadsAdminController {
   constructor(
     private readonly leads: LeadsService,
@@ -81,47 +80,55 @@ export class LeadsAdminController {
   }
 
   @Post()
+  @Can('leads.edit')
   @HttpCode(201)
   create(@Body() body: ILeadInput, @CurrentUser() claims: IAccessTokenClaims) {
     return this.leads.submit(body, LeadSource.Manual, null, claims.sub)
   }
 
   @Post(':id/take')
+  @Can('leads.edit')
   @HttpCode(200)
   take(@Param('id') id: string, @CurrentUser() claims: IAccessTokenClaims) {
     return this.leads.take(id, viewerOf(claims))
   }
 
   @Post(':id/new-request')
+  @Can('leads.edit')
   @HttpCode(201)
   newRequest(@Param('id') id: string, @CurrentUser() claims: IAccessTokenClaims) {
     return this.leads.newRequest(id, viewerOf(claims))
   }
 
   @Patch(':id')
+  @Can('leads.edit')
   patch(@Param('id') id: string, @Body() body: ILeadPatch, @CurrentUser() claims: IAccessTokenClaims) {
     return this.leads.patch(id, body, viewerOf(claims))
   }
 
   @Post(':id/ai-search')
+  @Can('leads.edit')
   @HttpCode(200)
   aiSearch(@Param('id') id: string, @Body() body: { locale?: string } | undefined, @CurrentUser() claims: IAccessTokenClaims) {
     return this.assistant.plan(id, viewerOf(claims), typeof body?.locale === 'string' ? body.locale : 'ru')
   }
 
   @Post(':id/archive')
+  @Can('leads.edit')
   @HttpCode(200)
   archive(@Param('id') id: string, @CurrentUser() claims: IAccessTokenClaims) {
     return this.leads.archive(id, viewerOf(claims))
   }
 
   @Post(':id/restore')
+  @Can('leads.edit')
   @HttpCode(200)
   restore(@Param('id') id: string, @CurrentUser() claims: IAccessTokenClaims) {
     return this.leads.restore(id, viewerOf(claims))
   }
 
   @Delete(':id')
+  @Can('leads.edit')
   @HttpCode(204)
   async remove(@Param('id') id: string, @CurrentUser() claims: IAccessTokenClaims): Promise<void> {
     await this.leads.remove(id, viewerOf(claims))

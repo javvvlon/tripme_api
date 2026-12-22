@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { contextOf, handoffOf, routeOf, tripmeSystem } from './router'
+import { UserRole } from '~/modules/auth/contracts/auth'
+import { canAskAbout, contextOf, handoffOf, routeOf, tripmeSystem } from './router'
 
 /**
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
@@ -66,5 +67,22 @@ describe('TripMe AI routing', () => {
     expect(routeOf('Напиши статью про Самарканд', false, contextOf({ domain: 'image' }))).toBe('blog')
     expect(routeOf('Сделай подборку по Египту на ноябрь', false, contextOf({ domain: 'image' }))).toBe('marketing')
     expect(handoffOf({ route: 'image' })).toBe('image')
+  })
+})
+
+describe('TripMe AI by role', () => {
+  it('writes for the site and marketing only for those who may', () => {
+    for (const role of [UserRole.Agent, UserRole.Manager, UserRole.Product]) {
+      expect(canAskAbout(role, 'general')).toBe(true)
+      expect(canAskAbout(role, 'blog')).toBe(false)
+      expect(canAskAbout(role, 'marketing')).toBe(false)
+      expect(canAskAbout(role, 'image')).toBe(false)
+    }
+
+    for (const role of [UserRole.Admin, UserRole.MarketingLead, UserRole.Marketing]) {
+      expect(canAskAbout(role, 'blog')).toBe(true)
+      expect(canAskAbout(role, 'marketing')).toBe(true)
+      expect(canAskAbout(role, 'image')).toBe(true)
+    }
   })
 })

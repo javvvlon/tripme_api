@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common'
-import { seesEveryone } from '~/modules/leads/lead.access'
+import { can } from '~/modules/auth/rules/access.rules'
 import type { IViewer } from '~/modules/leads/lead.access'
 
 /**
@@ -66,12 +66,12 @@ export const noteKey = (kind: string, n: number): string =>
 
 export const isRecord = (kind: string): boolean => kind === NoteKind.Decision || kind === NoteKind.Directive
 
-export const canWrite = (viewer: IViewer, kind: string): boolean => kind === NoteKind.Note || seesEveryone(viewer)
+export const canWrite = (viewer: IViewer, kind: string): boolean => kind === NoteKind.Note || can(viewer.role, 'notes.manage')
 
 export const canEdit = (viewer: IViewer, note: { kind: string, authorId: string }): boolean =>
-  note.kind === NoteKind.Note && (note.authorId === viewer.id || seesEveryone(viewer))
+  note.kind === NoteKind.Note && (note.authorId === viewer.id || can(viewer.role, 'notes.manage'))
 
-export const canArchive = (viewer: IViewer, note: { authorId: string }): boolean => note.authorId === viewer.id || seesEveryone(viewer)
+export const canArchive = (viewer: IViewer, note: { authorId: string }): boolean => note.authorId === viewer.id || can(viewer.role, 'notes.manage')
 
 const clean = (value: unknown, limit: number): string => (typeof value === 'string' ? value.trim().slice(0, limit) : '')
 

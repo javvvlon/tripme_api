@@ -8,6 +8,11 @@ export enum UserRole {
   Freelancer = 'FREELANCER',
   Manager = 'MANAGER',
   Admin = 'ADMIN',
+  Finance = 'FINANCE',
+  Product = 'PRODUCT',
+  MarketingLead = 'MARKETING_LEAD',
+  Marketing = 'MARKETING',
+  Operations = 'OPERATIONS',
 }
 
 export const AGENT_ROLES = [UserRole.Agent, UserRole.Freelancer, UserRole.Manager, UserRole.Admin]
@@ -36,6 +41,7 @@ export interface IUserRaw {
   is_verified: boolean
   phone_verified: boolean
   has_password: boolean
+  access?: string[]
 }
 
 export interface ITokenPair {

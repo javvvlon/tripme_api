@@ -5,6 +5,9 @@ import { UserEntity } from '~/modules/auth/entities'
 import { UserRole } from '~/modules/auth/contracts/auth'
 import { UserRepository, normaliseEmail } from '~/modules/auth/repositories/user.repository'
 import { SessionRepository } from '~/modules/auth/repositories/session.repository'
+import { AccessHub } from '~/modules/auth/services/access.hub'
+import { can } from '~/modules/auth/rules/access.rules'
+import { openWork } from '~/modules/auth/rules/access.errors'
 import { PasswordService } from '~/modules/auth/services/password.service'
 import { emailLoginDisabled, smsOnly } from '~/modules/auth/rules/sms-only.rules'
 import type { AuthLocale } from '~/modules/auth/rules/sms-only.rules'
@@ -42,6 +45,11 @@ export interface IMemberInput {
   role?: string
 }
 
+export interface IRoleInput {
+  role?: string
+  hand_to?: string | null
+}
+
 export interface IMyWork {
   free_leads: number
   unanswered_leads: number
@@ -67,6 +75,7 @@ export class TeamService {
     private readonly leads: LeadsService,
     private readonly messages: MessagesService,
     private readonly dataSource: DataSource,
+    private readonly access: AccessHub,
   ) {}
 
   async members(): Promise<ITeamMember[]> {
@@ -136,6 +145,34 @@ export class TeamService {
     return { password }
   }
 
+  async setRole(actor: IViewer, id: string, input: IRoleInput): Promise<ITeamMember> {
+    const target = await this.managed(actor, id)
+    const role = input.role as UserRole
+
+    if (target.archivedAt) throw new ConflictException('Restore the account first')
+    if (!TEAM_ROLES.includes(role)) throw new BadRequestException('Unknown role')
+    if (!canManage(actor.role, role)) throw new ForbiddenException('You cannot give this role')
+    if (role === target.role) return this.one(id)
+
+    if (!can(role, 'leads.edit')) await this.release(actor, id, input.hand_to)
+
+    await this.users.update({ id }, { role })
+    this.access.changed(id)
+
+    return this.one(id)
+  }
+
+  private async release(actor: IViewer, id: string, handTo: string | null | undefined): Promise<void> {
+    const { open_leads: leads, open_orders: orders } = await this.one(id)
+
+    if (!leads && !orders) return
+    if (handTo === undefined) throw openWork(leads, orders)
+    if (handTo === id) throw new BadRequestException('Pick someone else to take over')
+    if (handTo) await this.leads.assertStaff(handTo)
+
+    await this.leads.handOver(id, handTo || null, actor.id)
+  }
+
   async archive(actor: IViewer, id: string, handTo: string | null): Promise<ITeamMember> {
     const target = await this.managed(actor, id)
 
@@ -150,6 +187,7 @@ export class TeamService {
     await this.leads.handOver(id, handTo || null, actor.id)
     await this.users.update({ id }, { archivedAt: new Date() })
     await this.sessions.revokeAllForUser(id)
+    this.access.changed(id)
 
     return this.one(id)
   }

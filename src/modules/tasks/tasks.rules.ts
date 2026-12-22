@@ -1,6 +1,6 @@
 import { taskError } from './tasks.errors'
 import type { TaskErrorCode } from './tasks.errors'
-import { seesEveryone } from '~/modules/leads/lead.access'
+import { can } from '~/modules/auth/rules/access.rules'
 import type { IViewer } from '~/modules/leads/lead.access'
 
 /**
@@ -84,10 +84,10 @@ export interface IParentCandidate {
 export const taskKey = (taskNo: string | number): string => `${TASK_KEY_PREFIX}-${taskNo}`
 
 export const canSeeTask = (viewer: IViewer, task: ITaskOwnership): boolean =>
-  seesEveryone(viewer) || task.assigneeId === viewer.id || task.authorId === viewer.id
+  can(viewer.role, 'tasks.all') || task.assigneeId === viewer.id || task.authorId === viewer.id
 
 export const canAssignTo = (viewer: IViewer, assigneeId: string | null): boolean =>
-  seesEveryone(viewer) || assigneeId === viewer.id
+  can(viewer.role, 'tasks.all') || assigneeId === viewer.id
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 

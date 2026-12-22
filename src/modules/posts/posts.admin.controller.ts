@@ -1,9 +1,9 @@
 import { Body, Controller, Delete, Get, Param, Post, Put, Query, UseGuards } from '@nestjs/common'
 import { AuthGuard } from '~/modules/auth/guards/auth.guard'
 import { RolesGuard } from '~/modules/auth/guards/roles.guard'
-import { CurrentUser, Roles } from '~/modules/auth/decorators'
-import { UserRole } from '~/modules/auth/contracts/auth'
+import { Can, CurrentUser } from '~/modules/auth/decorators'
 import type { IAccessTokenClaims } from '~/modules/auth/contracts/auth'
+import { can } from '~/modules/auth/rules/access.rules'
 import { RevalidationService } from '~/shared/revalidation/revalidation.service'
 import { pageRequest } from '~/shared/helpers/pagination'
 import { PostsAdminService } from './posts.admin.service'
@@ -14,7 +14,7 @@ import type { IPostCreateInput, IPostInput } from './posts.admin.service'
  */
 @Controller('cms/posts')
 @UseGuards(AuthGuard, RolesGuard)
-@Roles(UserRole.Agent, UserRole.Manager, UserRole.Admin)
+@Can('site')
 export class PostsAdminController {
   constructor(
     private readonly admin: PostsAdminService,
@@ -50,8 +50,8 @@ export class PostsAdminController {
   }
 
   @Put(':id')
-  async update(@Param('id') id: string, @Body() body: IPostInput) {
-    const post = await this.admin.update(id, body)
+  async update(@Param('id') id: string, @Body() body: IPostInput, @CurrentUser() claims: IAccessTokenClaims) {
+    const post = await this.admin.update(id, body, can(claims.role, 'site.publish'))
 
     this.revalidation.revalidate()
 
@@ -59,8 +59,8 @@ export class PostsAdminController {
   }
 
   @Delete(':id')
-  async remove(@Param('id') id: string) {
-    const result = await this.admin.remove(id)
+  async remove(@Param('id') id: string, @CurrentUser() claims: IAccessTokenClaims) {
+    const result = await this.admin.remove(id, can(claims.role, 'site.publish'))
 
     this.revalidation.revalidate()
 

@@ -7,7 +7,7 @@ import type { IOrderStanding, ISystemPaymentDetail } from '~/modules/finance/fin
 import { OperatorsService } from '~/modules/operators/operators.service'
 import { OrderEntity } from '~/modules/orders/order.entity'
 import { LeadEntity } from '~/modules/leads/lead.entity'
-import { seesEveryone } from '~/modules/leads/lead.access'
+import { seesMoney } from '~/modules/leads/lead.access'
 import type { IViewer } from '~/modules/leads/lead.access'
 import { siteUrl } from '~/modules/esim/esim.links'
 import { UzumPaymentEntity } from './uzum-payment.entity'
@@ -184,7 +184,7 @@ export class UzumService {
   }
 
   async refund(paymentId: string, amountInput: unknown, viewer: IViewer): Promise<void> {
-    if (!seesEveryone(viewer)) throw new ForbiddenException('Only a manager can refund a card payment')
+    if (!seesMoney(viewer)) throw new ForbiddenException('Only administration and finance can refund a card payment')
 
     const amountUzs = Math.round(Number(String(amountInput ?? '').replace(/\s/g, '')))
 

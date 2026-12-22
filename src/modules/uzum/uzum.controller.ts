@@ -2,7 +2,7 @@ import { Body, Controller, ForbiddenException, Get, HttpCode, NotFoundException,
 import type { Request } from 'express'
 import { AuthGuard } from '~/modules/auth/guards/auth.guard'
 import { RolesGuard } from '~/modules/auth/guards/roles.guard'
-import { CurrentUser, Roles } from '~/modules/auth/decorators'
+import { Can, CurrentUser, Roles } from '~/modules/auth/decorators'
 import { UserRole } from '~/modules/auth/contracts/auth'
 import type { IAccessTokenClaims } from '~/modules/auth/contracts/auth'
 import { viewerOf } from '~/modules/leads/lead.access'
@@ -68,7 +68,7 @@ export class UzumCallbackController {
  */
 @Controller('cms/uzum')
 @UseGuards(AuthGuard, RolesGuard)
-@Roles(UserRole.Manager, UserRole.Admin)
+@Can('money')
 export class UzumCmsController {
   constructor(private readonly uzum: UzumService) {}
 

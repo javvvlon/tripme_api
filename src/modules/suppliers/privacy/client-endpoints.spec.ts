@@ -10,6 +10,7 @@ import { judgeOffer, parseOfferId } from '~/modules/search/offer-check'
 import { SearchController } from '~/modules/search/search.controller'
 import { ClientMessagesController } from '~/modules/messages/messages.controller'
 import { MessagesStreamController } from '~/modules/messages/messages-stream.controller'
+import { AccessHub } from '~/modules/auth/services/access.hub'
 import { MessagesHub } from '~/modules/messages/messages.hub'
 import { MarketingController } from '~/modules/marketing/marketing.controller'
 import { PostsController } from '~/modules/posts/posts.controller'
@@ -18,7 +19,9 @@ import { AccountController } from '~/modules/account/account.controller'
 import { ReferencesController } from '~/modules/references/references.controller'
 import { AuthGuard } from '~/modules/auth/guards/auth.guard'
 import { RolesGuard } from '~/modules/auth/guards/roles.guard'
-import { ROLES_KEY } from '~/modules/auth/decorators'
+import { ACCESS_KEY } from '~/modules/auth/decorators'
+import { can } from '~/modules/auth/rules/access.rules'
+import type { Access } from '~/modules/auth/rules/access.rules'
 import { UserRole } from '~/modules/auth/contracts/auth'
 import { SupplierPrivacyService } from './supplier-privacy.service'
 import { registeredSuppliers } from './registry.fixture'
@@ -301,7 +304,8 @@ describe('client chat', () => {
     const hub = new MessagesHub()
     const tokens = { verifyStreamTicket: async (ticket: string) => (ticket === 'client' ? CLIENT : STAFF) }
     const service = { canStaffSee: async () => true }
-    const controller = new MessagesStreamController(tokens as never, hub, service as never, privacy)
+    const users = { standing: async (id: string) => ({ role: id === CLIENT.sub ? CLIENT.role : STAFF.role }) }
+    const controller = new MessagesStreamController(tokens as never, hub, service as never, privacy, users as never, new AccessHub())
 
     const listen = async (ticket: string) => firstValueFrom((await controller.stream(ticket)).pipe(
       filter(event => (event.data as { type: string }).type === 'message'),
@@ -346,10 +350,11 @@ describe('public pages', () => {
   it('GET references/suppliers is for staff only', () => {
     const handler = ReferencesController.prototype.suppliers_
     const guards = Reflect.getMetadata(GUARDS_METADATA, handler) as unknown[]
-    const roles = Reflect.getMetadata(ROLES_KEY, handler) as UserRole[]
+    const access = Reflect.getMetadata(ACCESS_KEY, handler) as Access
 
     expect(guards).toEqual([AuthGuard, RolesGuard])
-    expect(roles).not.toContain(UserRole.Client)
+    expect(can(UserRole.Client, access)).toBe(false)
+    expect(can(UserRole.Agent, access)).toBe(true)
   })
 })
 

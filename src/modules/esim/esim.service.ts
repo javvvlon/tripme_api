@@ -70,7 +70,7 @@ export interface IEsimPurchaseRow {
   country: string
   plan_title: string
   price_uzs: number
-  margin_uzs: number
+  margin_uzs?: number
   email: string
   phone: string
   method: string
@@ -79,6 +79,12 @@ export interface IEsimPurchaseRow {
   issue_attempts: number
   paid_at: string | null
   created_at: string
+}
+
+export function withoutMargin(row: IEsimPurchaseRow): IEsimPurchaseRow {
+  const { margin_uzs: _margin, ...rest } = row
+
+  return rest
 }
 
 /**

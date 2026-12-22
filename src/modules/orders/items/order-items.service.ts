@@ -25,13 +25,19 @@ export interface IOrderItemPayload {
   price_amount: number | null
   price_currency: string
   price_uzs: number | null
-  cost_amount: number | null
-  cost_currency: string
+  cost_amount?: number | null
+  cost_currency?: string
   fx_rate: number | null
   agreed_rate: number | null
   fx_date: string | null
   required_for_confirmation: boolean
   details: Record<string, unknown>
+}
+
+export function withoutCost(item: IOrderItemPayload): IOrderItemPayload {
+  const { cost_amount: _amount, cost_currency: _currency, ...rest } = item
+
+  return rest
 }
 
 const today = (): string => new Date().toISOString().slice(0, 10)

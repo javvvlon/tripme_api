@@ -13,6 +13,8 @@ import { OrderClockService } from './order-clock.service'
 import { OrderEntity } from './order.entity'
 import { OrderEventEntity } from './order-event.entity'
 import { OrderDocumentEntity } from './order-document.entity'
+import { DocumentViewEntity } from './documents/document-view.entity'
+import { DocumentAccessService } from './documents/document-access.service'
 import { DocumentsService } from './documents/documents.service'
 import { OrderItemEntity } from './items/order-item.entity'
 import { OrderItemsService } from './items/order-items.service'
@@ -21,9 +23,9 @@ import { OrderItemsService } from './items/order-items.service'
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
  */
 @Module({
-  imports: [AuthModule, LeadsModule, PointsModule, ReferencesModule, TypeOrmModule.forFeature([OrderEntity, OrderEventEntity, OrderDocumentEntity, OrderItemEntity, LeadEntity])],
+  imports: [AuthModule, LeadsModule, PointsModule, ReferencesModule, TypeOrmModule.forFeature([OrderEntity, OrderEventEntity, OrderDocumentEntity, OrderItemEntity, LeadEntity, DocumentViewEntity])],
   controllers: [OrdersController],
-  providers: [OrdersService, DocumentsService, OrderItemsService, OrderClockService],
+  providers: [OrdersService, DocumentsService, OrderItemsService, OrderClockService, DocumentAccessService],
   exports: [OrdersService, DocumentsService, OrderItemsService],
 })
 export class OrdersModule implements OnModuleInit {

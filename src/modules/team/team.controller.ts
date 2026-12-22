@@ -1,20 +1,19 @@
 import { Body, Controller, Delete, Get, Headers, HttpCode, Param, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common'
 import { AuthGuard } from '~/modules/auth/guards/auth.guard'
 import { RolesGuard } from '~/modules/auth/guards/roles.guard'
-import { CurrentUser, Roles } from '~/modules/auth/decorators'
-import { UserRole } from '~/modules/auth/contracts/auth'
+import { Can, CurrentUser } from '~/modules/auth/decorators'
 import type { IAccessTokenClaims } from '~/modules/auth/contracts/auth'
 import { viewerOf } from '~/modules/leads/lead.access'
 import { requestLocale } from '~/modules/auth/rules/sms-only.rules'
 import { TeamService } from './team.service'
-import type { IMemberInput } from './team.service'
+import type { IMemberInput, IRoleInput } from './team.service'
 
 /**
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
  */
 @Controller('cms/team')
 @UseGuards(AuthGuard, RolesGuard)
-@Roles(UserRole.Admin)
+@Can('team')
 export class TeamController {
   constructor(private readonly team: TeamService) {}
 
@@ -41,6 +40,12 @@ export class TeamController {
     return this.team.setPhone(viewerOf(claims), id, body?.phone)
   }
 
+  @Post(':id/role')
+  @HttpCode(200)
+  setRole(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() claims: IAccessTokenClaims, @Body() body: IRoleInput) {
+    return this.team.setRole(viewerOf(claims), id, body ?? {})
+  }
+
   @Post(':id/archive')
   @HttpCode(200)
   archive(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() claims: IAccessTokenClaims, @Body() body: { hand_to?: string | null }) {
@@ -62,7 +67,7 @@ export class TeamController {
 
 @Controller('cms/me')
 @UseGuards(AuthGuard, RolesGuard)
-@Roles(UserRole.Agent, UserRole.Manager, UserRole.Admin)
+@Can('work')
 export class MyWorkController {
   constructor(private readonly team: TeamService) {}
 

@@ -3,7 +3,8 @@ import { InjectRepository } from '@nestjs/typeorm'
 import { DataSource, In, Repository } from 'typeorm'
 import { UserEntity } from '~/modules/auth/entities'
 import { UserRole } from '~/modules/auth/contracts/auth'
-import { canSeeLead, seesEveryone } from '~/modules/leads/lead.access'
+import { canSeeLead } from '~/modules/leads/lead.access'
+import { can } from '~/modules/auth/rules/access.rules'
 import type { IViewer } from '~/modules/leads/lead.access'
 import { MESSENGER } from '~/shared/messaging/messenger'
 import type { IMessenger } from '~/shared/messaging/messenger'
@@ -311,7 +312,7 @@ export class MessagesService {
       return `$${params.length}`
     }
 
-    if (!seesEveryone(viewer)) {
+    if (!can(viewer.role, 'messages.all')) {
       const me = param(viewer.id)
 
       where.push(`(exists (select 1 from leads l where l.user_id = c.client_id and l.manager_id = ${me})
@@ -398,7 +399,7 @@ export class MessagesService {
     const client = await this.users.findOne({ where: { id: clientId } })
 
     if (!client || client.deletedAt || client.role !== UserRole.Client) throw new NotFoundException('Client not found')
-    if (seesEveryone(viewer)) return
+    if (can(viewer.role, 'messages.all')) return
 
     const [row] = await this.dataSource.query(
       `select (exists (select 1 from leads l where l.user_id = $1 and l.manager_id = $2)

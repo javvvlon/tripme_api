@@ -7,8 +7,10 @@ import { MAX_IMAGE_BYTES } from '~/shared/storage/storage.service'
 import type { IUploadedFile } from '~/shared/storage/storage.service'
 import { AuthGuard } from '~/modules/auth/guards/auth.guard'
 import { RolesGuard } from '~/modules/auth/guards/roles.guard'
-import { Roles } from '~/modules/auth/decorators'
-import { UserRole } from '~/modules/auth/contracts/auth'
+import { Can, CurrentUser } from '~/modules/auth/decorators'
+import { can } from '~/modules/auth/rules/access.rules'
+import { publishForbidden } from '~/modules/auth/rules/access.errors'
+import type { IAccessTokenClaims } from '~/modules/auth/contracts/auth'
 import { ContentAdminService } from './content.admin.service'
 import { BLOCK_RULES, LIST_KINDS, isListKind, isPage, isSectionKind, isSectionSource } from './content.blocks'
 import type { ContentPage, ListKind, SectionKind } from './content.blocks'
@@ -21,7 +23,7 @@ import type { IBannerInput, IListInput, ISectionInput } from './content.admin.se
  */
 @Controller('cms')
 @UseGuards(AuthGuard, RolesGuard)
-@Roles(UserRole.Agent, UserRole.Manager, UserRole.Admin)
+@Can('site')
 export class ContentAdminController {
   constructor(
     private readonly admin: ContentAdminService,
@@ -89,8 +91,12 @@ export class ContentAdminController {
 
   @Delete('uploads')
   @HttpCode(204)
-  async removeUpload(@Query('url') url?: string): Promise<void> {
+  async removeUpload(@CurrentUser() claims: IAccessTokenClaims, @Query('url') url?: string): Promise<void> {
     if (!url) throw new BadRequestException('"url" is required')
+
+    const path = this.storage.keyOf(url)
+
+    if (path && !can(claims.role, 'site.publish') && (await this.usage.of([path])).get(path)?.length) throw publishForbidden()
 
     await this.media.remove(url)
   }
@@ -108,6 +114,7 @@ export class ContentAdminController {
   }
 
   @Put('home/banner')
+  @Can('site.publish')
   async saveBanner(@Body() body: Record<string, unknown>) {
     const saved = await this.admin.saveBanner('home', parseBanner(body))
 
@@ -138,6 +145,7 @@ export class ContentAdminController {
   }
 
   @Delete('layouts/:id')
+  @Can('site.publish')
   @HttpCode(204)
   async deleteLayout(@Param('id') id: string): Promise<void> {
     await this.admin.removeLayout(id)
@@ -161,6 +169,7 @@ export class ContentAdminController {
   }
 
   @Put('lists/:id')
+  @Can('site.publish')
   async updateList(@Param('id') id: string, @Body() body: Record<string, unknown>) {
     const updated = await this.admin.updateList(id, parseList(body))
 
@@ -170,6 +179,7 @@ export class ContentAdminController {
   }
 
   @Delete('lists/:id')
+  @Can('site.publish')
   @HttpCode(204)
   async deleteList(@Param('id') id: string): Promise<void> {
     await this.admin.deleteList(id)
@@ -182,6 +192,7 @@ export class ContentAdminController {
   }
 
   @Put('pages/:page/sections')
+  @Can('site.publish')
   @HttpCode(204)
   async saveSections(@Param('page') page: string, @Body() body: Record<string, unknown>): Promise<void> {
     const items = Array.isArray(body?.items) ? body.items : null
@@ -198,6 +209,7 @@ export class ContentAdminController {
   }
 
   @Put('pages/:page/meta')
+  @Can('site.publish')
   async saveMeta(@Param('page') page: string, @Body() body: Record<string, unknown>) {
     const seo = body?.seo && typeof body.seo === 'object' ? body.seo as Record<string, { title?: string, description?: string }> : {}
     const saved = await this.admin.saveMeta(pageOf(page), { seo })

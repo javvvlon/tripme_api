@@ -1,16 +1,16 @@
 import {
   BadRequestException, ForbiddenException,
-  Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query,
+  Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query,
   UploadedFile, UseGuards, UseInterceptors,
 } from '@nestjs/common'
 import { FileInterceptor } from '@nestjs/platform-express'
 import { AuthGuard } from '~/modules/auth/guards/auth.guard'
 import { RolesGuard } from '~/modules/auth/guards/roles.guard'
-import { CurrentUser, Roles } from '~/modules/auth/decorators'
-import { UserRole } from '~/modules/auth/contracts/auth'
+import { Can, CurrentUser } from '~/modules/auth/decorators'
 import type { IAccessTokenClaims } from '~/modules/auth/contracts/auth'
 import { ORDER_STATUSES, ORDER_TRANSITIONS } from './order.entity'
 import { OrdersService } from './orders.service'
+import { DocumentAccessService } from './documents/document-access.service'
 import { DocumentsService, MAX_ATTACHMENT_BYTES } from './documents/documents.service'
 import { DocumentKind, GENERATED_KINDS } from './order-document.entity'
 import type { IUploadedFile } from '~/shared/storage/storage.service'
@@ -26,21 +26,31 @@ import { DEFAULT_PER_PAGE, pageRequest } from '~/shared/helpers/pagination'
  */
 @Controller('cms')
 @UseGuards(AuthGuard, RolesGuard)
-@Roles(UserRole.Agent, UserRole.Manager, UserRole.Admin)
+@Can('orders')
 export class OrdersController {
   constructor(
     private readonly orders: OrdersService,
     private readonly documents: DocumentsService,
+    private readonly documentAccess: DocumentAccessService,
   ) {}
 
   @Get('orders/:id/documents')
   async documentsFor(@Param('id') id: string, @CurrentUser() claims: IAccessTokenClaims) {
-    await this.orders.assertVisible(id, viewerOf(claims))
+    const viewer = viewerOf(claims)
 
-    return this.documents.list(id)
+    await this.orders.assertVisible(id, viewer)
+
+    return this.documentAccess.list(id, viewer)
+  }
+
+  @Get('orders/:id/document-views')
+  @Can('passports.log')
+  documentViews(@Param('id', ParseUUIDPipe) id: string) {
+    return this.documentAccess.log(id)
   }
 
   @Post('orders/:id/documents/:kind')
+  @Can('orders.edit')
   @HttpCode(201)
   async generate(
     @Param('id') id: string,
@@ -57,6 +67,7 @@ export class OrdersController {
   }
 
   @Post('orders/:id/attachments')
+  @Can('orders.edit')
   @HttpCode(201)
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_ATTACHMENT_BYTES } }))
   async attach(
@@ -72,6 +83,7 @@ export class OrdersController {
   }
 
   @Post('orders/:id/contract')
+  @Can('orders.edit')
   @HttpCode(201)
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_ATTACHMENT_BYTES } }))
   async contract(
@@ -96,6 +108,7 @@ export class OrdersController {
   }
 
   @Post('orders/:id/items/:itemId/confirm')
+  @Can('orders.edit')
   @HttpCode(201)
   confirmItem(
     @Param('id') id: string,
@@ -107,13 +120,14 @@ export class OrdersController {
   }
 
   @Post('orders/:id/items')
+  @Can('orders.edit')
   @HttpCode(201)
   addItem(@Param('id') id: string, @Body() body: IOrderItemInput, @CurrentUser() claims: IAccessTokenClaims) {
     return this.orders.addItem(id, body, viewerOf(claims))
   }
 
   @Get('gift-esims')
-  @Roles(UserRole.Manager, UserRole.Admin)
+  @Can('esim')
   giftEsims(@Query('state') state?: string, @Query('page') page?: string, @Query('per_page') perPage?: string) {
     return this.orders.giftEsims(pageRequest(page ?? 1, perPage) ?? { page: 1, perPage: DEFAULT_PER_PAGE, skip: 0 }, state)
   }
@@ -124,12 +138,14 @@ export class OrdersController {
   }
 
   @Post('orders/:id/gift')
+  @Can('orders.edit')
   @HttpCode(201)
   addGift(@Param('id') id: string, @Body() body: { tier?: string }, @CurrentUser() claims: IAccessTokenClaims) {
     return this.orders.addGift(id, body?.tier, viewerOf(claims))
   }
 
   @Patch('orders/:id/items/:itemId')
+  @Can('orders.edit')
   updateItem(
     @Param('id') id: string,
     @Param('itemId') itemId: string,
@@ -140,11 +156,13 @@ export class OrdersController {
   }
 
   @Delete('orders/:id/items/:itemId')
+  @Can('orders.edit')
   removeItem(@Param('id') id: string, @Param('itemId') itemId: string, @CurrentUser() claims: IAccessTokenClaims) {
     return this.orders.removeItem(id, itemId, viewerOf(claims))
   }
 
   @Post('orders/:id/items/:itemId/issue')
+  @Can('orders.edit')
   @HttpCode(201)
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_ATTACHMENT_BYTES } }))
   async issueItem(
@@ -165,16 +183,22 @@ export class OrdersController {
   @Get('documents/:id/url')
   async documentUrl(@Param('id') id: string, @CurrentUser() claims: IAccessTokenClaims) {
     const document = await this.documents.findOrFail(id)
+    const viewer = viewerOf(claims)
 
-    await this.orders.assertVisible(document.orderId, viewerOf(claims))
+    await this.orders.assertVisible(document.orderId, viewer)
 
-    return this.documents.link(document)
+    return this.documentAccess.open(document, viewer)
   }
 
   @Delete('documents/:id')
+  @Can('orders.edit')
   @HttpCode(204)
   async removeDocument(@Param('id') id: string, @CurrentUser() claims: IAccessTokenClaims): Promise<void> {
-    await this.orders.assertVisible(await this.documents.orderIdOf(id), viewerOf(claims))
+    const document = await this.documents.findOrFail(id)
+    const viewer = viewerOf(claims)
+
+    await this.orders.assertVisible(document.orderId, viewer)
+    await this.documentAccess.assertAllowed(document, viewer)
     await this.orders.assertDocumentRemovable(id)
     await this.documents.remove(id)
     await this.orders.documentRemoved(id)
@@ -209,6 +233,7 @@ export class OrdersController {
   }
 
   @Post('leads/:id/orders')
+  @Can('orders.edit')
   @HttpCode(201)
   create(
     @Param('id') id: string,
@@ -229,6 +254,7 @@ export class OrdersController {
   }
 
   @Patch('orders/:id')
+  @Can('orders.edit')
   patch(
     @Param('id') id: string,
     @Body() body: IOrderPatchInput,
@@ -238,18 +264,21 @@ export class OrdersController {
   }
 
   @Post('orders/:id/archive')
+  @Can('orders.edit')
   @HttpCode(200)
   archive(@Param('id') id: string, @CurrentUser() claims: IAccessTokenClaims) {
     return this.orders.archive(id, viewerOf(claims))
   }
 
   @Post('orders/:id/restore')
+  @Can('orders.edit')
   @HttpCode(200)
   restore(@Param('id') id: string, @CurrentUser() claims: IAccessTokenClaims) {
     return this.orders.restore(id, viewerOf(claims))
   }
 
   @Delete('orders/:id')
+  @Can('orders.edit')
   @HttpCode(204)
   async remove(@Param('id') id: string, @CurrentUser() claims: IAccessTokenClaims): Promise<void> {
     await this.orders.remove(id, viewerOf(claims))

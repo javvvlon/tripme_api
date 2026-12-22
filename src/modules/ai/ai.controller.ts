@@ -2,11 +2,11 @@ import { Body, Controller, HttpCode, Post, UploadedFile, UseGuards, UseIntercept
 import { FileInterceptor } from '@nestjs/platform-express'
 import { AuthGuard } from '~/modules/auth/guards/auth.guard'
 import { RolesGuard } from '~/modules/auth/guards/roles.guard'
-import { CurrentUser, Roles } from '~/modules/auth/decorators'
-import { UserRole } from '~/modules/auth/contracts/auth'
+import { Can, CurrentUser } from '~/modules/auth/decorators'
 import type { IAccessTokenClaims } from '~/modules/auth/contracts/auth'
 import { MAX_IMAGE_BYTES } from '~/shared/storage/storage.service'
 import type { IUploadedFile } from '~/shared/storage/storage.service'
+import { viewerOf } from '~/modules/leads/lead.access'
 import { AiService } from './ai.service'
 
 const imageOf = (file: IUploadedFile | undefined) =>
@@ -17,7 +17,7 @@ const imageOf = (file: IUploadedFile | undefined) =>
  */
 @Controller('cms/ai')
 @UseGuards(AuthGuard, RolesGuard)
-@Roles(UserRole.Agent, UserRole.Manager, UserRole.Admin)
+@Can('ai')
 export class AiController {
   constructor(private readonly ai: AiService) {}
 
@@ -29,6 +29,6 @@ export class AiController {
     @UploadedFile() file: IUploadedFile | undefined,
     @CurrentUser() claims: IAccessTokenClaims,
   ) {
-    return this.ai.ask({ text: body?.text, history: body?.history, context: body?.context, image: imageOf(file) }, claims.sub)
+    return this.ai.ask({ text: body?.text, history: body?.history, context: body?.context, image: imageOf(file) }, viewerOf(claims))
   }
 }

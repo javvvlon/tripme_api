@@ -1,11 +1,14 @@
 import { Controller, HttpCode, Post, Query, Sse, UnauthorizedException, UseGuards } from '@nestjs/common'
-import { filter, from, interval, map, merge, mergeMap, of } from 'rxjs'
+import { filter, from, interval, map, merge, mergeMap, of, take, takeUntil } from 'rxjs'
 import type { Observable } from 'rxjs'
 import { AuthGuard } from '~/modules/auth/guards/auth.guard'
 import { CurrentUser } from '~/modules/auth/decorators'
 import { TokenService } from '~/modules/auth/services/token.service'
 import { UserRole } from '~/modules/auth/contracts/auth'
-import { seesEveryone, viewerOf } from '~/modules/leads/lead.access'
+import { UserRepository } from '~/modules/auth/repositories/user.repository'
+import { AccessHub } from '~/modules/auth/services/access.hub'
+import { can } from '~/modules/auth/rules/access.rules'
+import { viewerOf } from '~/modules/leads/lead.access'
 import { MessagesHub } from './messages.hub'
 import { SupplierPrivacyService } from '~/modules/suppliers/privacy/supplier-privacy.service'
 import { MessagesService } from './messages.service'
@@ -13,8 +16,6 @@ import type { HubEvent } from './messages.hub'
 import type { IAccessTokenClaims } from '~/modules/auth/contracts/auth'
 
 const HEARTBEAT_MS = 25000
-
-const STAFF_ROLES: string[] = [UserRole.Agent, UserRole.Manager, UserRole.Admin]
 
 /**
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
@@ -26,6 +27,8 @@ export class MessagesStreamController {
     private readonly hub: MessagesHub,
     private readonly messages: MessagesService,
     private readonly privacy: SupplierPrivacyService,
+    private readonly users: UserRepository,
+    private readonly access: AccessHub,
   ) {}
 
   @Post('stream-ticket')
@@ -37,9 +40,12 @@ export class MessagesStreamController {
 
   @Sse('stream')
   async stream(@Query('ticket') ticket?: string): Promise<Observable<MessageEvent>> {
-    const claims = ticket ? await this.tokens.verifyStreamTicket(ticket) : null
+    const held = ticket ? await this.tokens.verifyStreamTicket(ticket) : null
+    const standing = held ? await this.users.standing(held.sub) : null
 
-    if (!claims) throw new UnauthorizedException('The stream ticket is invalid or has expired')
+    if (!held || !standing) throw new UnauthorizedException('The stream ticket is invalid or has expired')
+
+    const claims: IAccessTokenClaims = { ...held, role: standing.role }
 
     const relevant = this.relevance(claims)
 
@@ -50,7 +56,17 @@ export class MessagesStreamController {
 
     const heartbeat = interval(HEARTBEAT_MS).pipe(map(() => ({ data: { type: 'ping' } }) as MessageEvent))
 
-    return merge(of({ data: { type: 'ready' } } as MessageEvent), events, heartbeat)
+    return merge(of({ data: { type: 'ready' } } as MessageEvent), events, heartbeat).pipe(takeUntil(this.closing(claims)))
+  }
+
+  private closing(claims: IAccessTokenClaims): Observable<unknown> {
+    const lapsed = interval(HEARTBEAT_MS).pipe(
+      mergeMap(() => from(this.users.standing(claims.sub).then(standing => standing?.role !== claims.role, () => false))),
+      filter(Boolean),
+      take(1),
+    )
+
+    return merge(this.access.of(claims.sub), lapsed)
   }
 
   private relevance(claims: IAccessTokenClaims): (event: HubEvent) => Promise<boolean> {
@@ -58,11 +74,11 @@ export class MessagesStreamController {
       return async event => event.clientId === claims.sub && !(event.type === 'read' && event.side === 'staff')
     }
 
-    if (!STAFF_ROLES.includes(claims.role)) return async () => false
+    if (!can(claims.role, 'messages')) return async () => false
 
     const viewer = viewerOf(claims)
 
-    if (seesEveryone(viewer)) return async event => !(event.type === 'read' && event.side === 'client')
+    if (can(viewer.role, 'messages.all')) return async event => !(event.type === 'read' && event.side === 'client')
 
     const known = new Map<string, Promise<boolean>>()
 

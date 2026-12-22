@@ -16,6 +16,7 @@ import { VerificationRepository } from './repositories/verification.repository'
 import { AuthGuard } from './guards/auth.guard'
 import { OptionalAuthGuard } from '~/modules/auth/guards/optional-auth.guard'
 import { RolesGuard } from './guards/roles.guard'
+import { AccessHub } from './services/access.hub'
 
 /**
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
@@ -49,7 +50,8 @@ import { RolesGuard } from './guards/roles.guard'
     AuthGuard,
     OptionalAuthGuard,
     RolesGuard,
+    AccessHub,
   ],
-  exports: [AuthGuard, OptionalAuthGuard, RolesGuard, TokenService, UserRepository, PasswordService, VerificationService, SessionRepository, AuthService, PhoneCodeService],
+  exports: [AuthGuard, OptionalAuthGuard, RolesGuard, AccessHub, TokenService, UserRepository, PasswordService, VerificationService, SessionRepository, AuthService, PhoneCodeService],
 })
 export class AuthModule {}

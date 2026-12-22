@@ -4,7 +4,7 @@ import { MAX_ATTACHMENT_BYTES } from '~/modules/orders/documents/documents.servi
 import type { IUploadedFile } from '~/shared/storage/storage.service'
 import { AuthGuard } from '~/modules/auth/guards/auth.guard'
 import { RolesGuard } from '~/modules/auth/guards/roles.guard'
-import { CurrentUser, Roles } from '~/modules/auth/decorators'
+import { Can, CurrentUser, Roles } from '~/modules/auth/decorators'
 import { UserRole } from '~/modules/auth/contracts/auth'
 import { OrdersService } from '~/modules/orders/orders.service'
 import { viewerOf } from '~/modules/leads/lead.access'
@@ -92,7 +92,7 @@ export class AccountController {
 
 @Controller('cms/orders')
 @UseGuards(AuthGuard, RolesGuard)
-@Roles(UserRole.Agent, UserRole.Manager, UserRole.Admin)
+@Can('orders')
 export class CustomerTravellersController {
   constructor(
     private readonly account: AccountService,

@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common'
+import { publishForbidden } from '~/modules/auth/rules/access.errors'
 import { InjectRepository } from '@nestjs/typeorm'
 import { DataSource, In, IsNull, Not, Repository } from 'typeorm'
 import { COUNTRY_LABELS } from '~/modules/suppliers/dictionary/dictionary.seed'
@@ -303,8 +304,11 @@ export class HotelsService {
     return hotel
   }
 
-  async update(id: string, body: Record<string, unknown>, userId: string) {
+  async update(id: string, body: Record<string, unknown>, userId: string, publisher: boolean) {
     const hotel = await this.find(id)
+
+    if (!publisher && hotel.status === 'published') throw publishForbidden()
+
     const patch = cleanPatch(body)
     const base = body.base && typeof body.base === 'object' ? cleanPatch(body.base as Record<string, unknown>) : null
 

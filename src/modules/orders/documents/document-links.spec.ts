@@ -7,6 +7,7 @@ import { OrdersController } from '../orders.controller'
 import { OrdersService } from '../orders.service'
 import { DocumentKind } from '../order-document.entity'
 import { DOCUMENTS_FOLDER, DocumentsService } from './documents.service'
+import { DocumentAccessService } from './document-access.service'
 import type { ISignedUrl, IUploadedFile, IUploadLimits, StorageBucket } from '~/shared/storage/storage.service'
 
 /**
@@ -31,6 +32,10 @@ class Table<T extends Row> {
     this.rows.push(saved)
 
     return saved
+  }
+
+  async update(where: Partial<T>, changes: Partial<T>): Promise<void> {
+    this.rows.filter(row => Object.entries(where).every(([key, value]) => row[key] === value)).forEach(row => Object.assign(row, changes))
   }
 
   async delete({ id }: { id: string }): Promise<void> {
@@ -68,6 +73,9 @@ const claims = (sub: string, role: UserRole): IAccessTokenClaims => ({ sub, role
 const AGENT = claims('agent-1', UserRole.Agent)
 const OTHER_AGENT = claims('agent-2', UserRole.Agent)
 const MANAGER = claims('manager-1', UserRole.Manager)
+const ADMIN = claims('admin-1', UserRole.Admin)
+const FINANCE = claims('finance-1', UserRole.Finance)
+const OPERATIONS = claims('ops-1', UserRole.Operations)
 
 let storage: FakeStorage
 let orders: Table<Row>
@@ -76,6 +84,7 @@ let documents: Table<Row>
 let documentsService: DocumentsService
 let controller: OrdersController
 let account: AccountService
+let views: Row[]
 
 const file = (name: string): IUploadedFile => ({ buffer: Buffer.from('%PDF'), mimetype: 'application/pdf', originalname: name, size: 4 })
 
@@ -103,10 +112,14 @@ beforeEach(() => {
   documentsService = new DocumentsService(storage as never, documents as never, orders as never, leads as never, {} as never)
 
   const ordersService = new OrdersService(
-    orders as never, {} as never, leads as never, {} as never, {} as never, documentsService, {} as never, {} as never,
+    orders as never, {} as never, leads as never, {} as never, {} as never, documentsService, {} as never, { forgetDocument: async () => undefined } as never,
   )
 
-  controller = new OrdersController(ordersService, documentsService)
+  views = []
+  controller = new OrdersController(ordersService, documentsService, new DocumentAccessService(
+    { insert: async (row: Record<string, unknown>) => { views.push(row) }, find: async () => [] } as never,
+    documentsService, ordersService, { namesOf: async () => new Map() } as never,
+  ))
   account = new AccountService(
     leads as never, orders as never, {} as never, {} as never, {} as never, {} as never, {} as never, {} as never,
     documentsService, ordersService, { postAsClient: async () => undefined } as never,
@@ -121,8 +134,52 @@ describe('staff document links', () => {
     expect(storage.signed).toEqual([{ path: 'documents/p.jpg', bucket: 'private' }])
   })
 
-  it('lets a manager open any order\'s documents', async () => {
-    await expect(controller.documentUrl('passport', MANAGER)).resolves.toHaveProperty('url')
+  it('opens passport scans for administrators and operations on any order', async () => {
+    await expect(controller.documentUrl('passport', ADMIN)).resolves.toHaveProperty('url')
+    await expect(controller.documentUrl('passport', OPERATIONS)).resolves.toHaveProperty('url')
+  })
+
+  it('keeps passport scans from everyone else who sees the order', async () => {
+    for (const viewer of [MANAGER, FINANCE]) {
+      await expect(controller.documentUrl('passport', viewer)).rejects.toMatchObject({ response: { code: 'scan_forbidden' } })
+      await expect(controller.documentUrl('legacy', viewer)).resolves.toHaveProperty('url')
+    }
+
+    expect(storage.signed).toHaveLength(2)
+    expect(views.filter(row => row.documentId === 'passport')).toEqual([])
+  })
+
+  it('writes down who opened a client file or a signed contract, but not papers we generate', async () => {
+    documents.rows.push({ id: 'invoice', orderId: 'order-own', kind: DocumentKind.Invoice, name: 'inv.pdf', path: 'documents/i2.pdf', url: '', createdBy: 'agent-1' })
+
+    await controller.documentUrl('passport', AGENT)
+    await controller.documentUrl('legacy', AGENT)
+    await controller.documentUrl('invoice', AGENT)
+
+    expect(views).toEqual([
+      { documentId: 'passport', orderId: 'order-own', kind: DocumentKind.ClientUpload, viewerId: 'agent-1', viewerRole: UserRole.Agent },
+      { documentId: 'legacy', orderId: 'order-own', kind: DocumentKind.Contract, viewerId: 'agent-1', viewerRole: UserRole.Agent },
+    ])
+  })
+
+  it('writes nothing down when the link could not be made', async () => {
+    storage.signedUrl = async () => { throw new Error('storage is down') }
+
+    await expect(controller.documentUrl('passport', AGENT)).rejects.toThrow('storage is down')
+    expect(views).toEqual([])
+  })
+
+  it('lets nobody delete a passport scan they may not open', async () => {
+    for (const viewer of [MANAGER, FINANCE]) {
+      await expect(controller.removeDocument('passport', viewer)).rejects.toMatchObject({ response: { code: 'scan_forbidden' } })
+    }
+
+    await expect(controller.removeDocument('passport', OTHER_AGENT)).rejects.toBeInstanceOf(NotFoundException)
+    expect(storage.removed).toEqual([])
+
+    await controller.removeDocument('passport', AGENT)
+
+    expect(await documents.findOne({ where: { id: 'passport' } })).toBeNull()
   })
 
   it('follows the lead when the order has no manager of its own', async () => {

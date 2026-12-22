@@ -1,8 +1,8 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, UseGuards } from '@nestjs/common'
 import { AuthGuard } from '~/modules/auth/guards/auth.guard'
 import { RolesGuard } from '~/modules/auth/guards/roles.guard'
-import { CurrentUser, Roles } from '~/modules/auth/decorators'
-import { AGENT_ROLES, UserRole } from '~/modules/auth/contracts/auth'
+import { Can, CurrentUser, Roles } from '~/modules/auth/decorators'
+import { UserRole } from '~/modules/auth/contracts/auth'
 import { PointsService } from './points.service'
 import { pointsEnabled } from './points.switch'
 import type { IAccessTokenClaims } from '~/modules/auth/contracts/auth'
@@ -17,7 +17,7 @@ export class PointsController {
   constructor(private readonly points: PointsService) {}
 
   @Get()
-  @Roles(...AGENT_ROLES)
+  @Can('analytics.sales')
   async overview() {
     const [tiers, rates] = await Promise.all([this.points.tiers(), this.points.rates()])
 
@@ -25,38 +25,38 @@ export class PointsController {
   }
 
   @Put('rates')
-  @Roles(UserRole.Manager, UserRole.Admin)
+  @Can('money')
   rates(@Body() body: Record<string, unknown>) {
     return this.points.updateRates(body)
   }
 
   @Post('tiers')
-  @Roles(UserRole.Manager, UserRole.Admin)
+  @Can('money')
   createTier(@Body() body: ITierInput) {
     return this.points.createTier(body)
   }
 
   @Patch('tiers/:id')
-  @Roles(UserRole.Manager, UserRole.Admin)
+  @Can('money')
   patchTier(@Param('id') id: string, @Body() body: ITierInput) {
     return this.points.patchTier(id, body)
   }
 
   @Delete('tiers/:id')
-  @Roles(UserRole.Manager, UserRole.Admin)
+  @Can('money')
   @HttpCode(204)
   removeTier(@Param('id') id: string) {
     return this.points.removeTier(id)
   }
 
   @Get('customers/:userId')
-  @Roles(...AGENT_ROLES)
+  @Can('orders')
   customer(@Param('userId') userId: string) {
     return this.points.customer(userId)
   }
 
   @Post('customers/:userId/adjust')
-  @Roles(UserRole.Manager, UserRole.Admin)
+  @Can('money')
   adjust(
     @Param('userId') userId: string,
     @Body() body: { delta?: number, note?: string },

@@ -2,7 +2,7 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException 
 import { InjectRepository } from '@nestjs/typeorm'
 import { In, IsNull, Not, Repository } from 'typeorm'
 import { UserEntity } from '~/modules/auth/entities'
-import { STAFF_ROLES } from '~/modules/leads/lead.access'
+import { STAFF_ROLES } from '~/modules/auth/rules/access.rules'
 import type { IViewer } from '~/modules/leads/lead.access'
 import { canSeeTask, taskKey } from '~/modules/tasks/tasks.rules'
 import { NoteAckEntity, NoteEntity } from './note.entities'

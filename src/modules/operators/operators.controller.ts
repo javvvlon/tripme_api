@@ -1,8 +1,7 @@
 import { Body, Controller, Get, Param, Patch, UseGuards } from '@nestjs/common'
 import { AuthGuard } from '~/modules/auth/guards/auth.guard'
 import { RolesGuard } from '~/modules/auth/guards/roles.guard'
-import { Roles } from '~/modules/auth/decorators'
-import { UserRole } from '~/modules/auth/contracts/auth'
+import { Can } from '~/modules/auth/decorators'
 import { OPERATOR_CONNECTIONS } from './operator.entity'
 import { OperatorsService } from './operators.service'
 import type { IOperatorPatch } from './operators.service'
@@ -12,7 +11,7 @@ import type { IOperatorPatch } from './operators.service'
  */
 @Controller('cms/operators')
 @UseGuards(AuthGuard, RolesGuard)
-@Roles(UserRole.Manager, UserRole.Admin)
+@Can('operators')
 export class OperatorsController {
   constructor(private readonly operators: OperatorsService) {}
 
@@ -22,6 +21,7 @@ export class OperatorsController {
   }
 
   @Patch(':id')
+  @Can('operators.edit')
   patch(@Param('id') id: string, @Body() body: IOperatorPatch) {
     return this.operators.patch(id, body)
   }

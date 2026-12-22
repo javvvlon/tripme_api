@@ -1,11 +1,12 @@
 import { randomInt } from 'node:crypto'
 import { UserRole } from '~/modules/auth/contracts/auth'
+import { STAFF_ROLES, can } from '~/modules/auth/rules/access.rules'
 import type { IPhoneMatch } from '~/modules/auth/rules/phone-login.rules'
 
 /**
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
  */
-export const TEAM_ROLES: UserRole[] = [UserRole.Agent, UserRole.Manager, UserRole.Admin]
+export const TEAM_ROLES: UserRole[] = STAFF_ROLES
 
 export const DELETED_STAFF = { firstName: 'Удалённый', lastName: 'сотрудник' }
 
@@ -14,7 +15,7 @@ const PASSWORD_ALPHABET = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ2345678
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 export function canManage(actor: UserRole, target: UserRole): boolean {
-  return actor === UserRole.Admin && TEAM_ROLES.includes(target)
+  return can(actor, 'team') && TEAM_ROLES.includes(target) && (target !== UserRole.Admin || actor === UserRole.Admin)
 }
 
 export function temporaryPassword(pick: (max: number) => number = randomInt): string {

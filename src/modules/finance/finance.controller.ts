@@ -2,8 +2,7 @@ import { BadRequestException, Body, Controller, Get, HttpCode, Param, Patch, Pos
 import { FileInterceptor } from '@nestjs/platform-express'
 import { AuthGuard } from '~/modules/auth/guards/auth.guard'
 import { RolesGuard } from '~/modules/auth/guards/roles.guard'
-import { CurrentUser, Roles } from '~/modules/auth/decorators'
-import { UserRole } from '~/modules/auth/contracts/auth'
+import { Can, CurrentUser } from '~/modules/auth/decorators'
 import type { IAccessTokenClaims } from '~/modules/auth/contracts/auth'
 import { viewerOf } from '~/modules/leads/lead.access'
 import { MAX_ATTACHMENT_BYTES } from '~/modules/orders/documents/documents.service'
@@ -16,7 +15,7 @@ import type { IFiscalInput, IPaymentInput } from './finance.service'
  */
 @Controller('cms')
 @UseGuards(AuthGuard, RolesGuard)
-@Roles(UserRole.Agent, UserRole.Manager, UserRole.Admin)
+@Can('orders')
 export class FinanceController {
   constructor(private readonly finance: FinanceService) {}
 
@@ -26,6 +25,7 @@ export class FinanceController {
   }
 
   @Post('orders/:id/payments')
+  @Can('orders.edit')
   @HttpCode(201)
   @UseInterceptors(FileInterceptor('receipt', { limits: { fileSize: MAX_ATTACHMENT_BYTES } }))
   record(
@@ -38,22 +38,26 @@ export class FinanceController {
   }
 
   @Post('payments/:id/reverse')
+  @Can('money')
   @HttpCode(201)
   reverse(@Param('id') id: string, @Body() body: { note?: string }, @CurrentUser() claims: IAccessTokenClaims) {
     return this.finance.reverse(id, body?.note, viewerOf(claims))
   }
 
   @Put('payments/:id/fiscal')
+  @Can('orders.edit')
   fiscal(@Param('id') id: string, @Body() body: IFiscalInput, @CurrentUser() claims: IAccessTokenClaims) {
     return this.finance.attachFiscal(id, body ?? {}, viewerOf(claims))
   }
 
   @Patch('orders/:id/balance-due')
+  @Can('orders.edit')
   balanceDue(@Param('id') id: string, @Body() body: { date?: string | null }, @CurrentUser() claims: IAccessTokenClaims) {
     return this.finance.setBalanceDue(id, body?.date ?? null, viewerOf(claims))
   }
 
   @Patch('orders/:id/deposit')
+  @Can('orders.edit')
   deposit(@Param('id') id: string, @Body() body: { percent?: number | null }, @CurrentUser() claims: IAccessTokenClaims) {
     if (!body || !('percent' in body)) throw new BadRequestException('percent is required')
 

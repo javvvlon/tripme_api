@@ -7,7 +7,8 @@ import { PointsService } from '~/modules/points/points.service'
 import { LeadEntity, LeadStatus } from '~/modules/leads/lead.entity'
 import { LeadsService } from '~/modules/leads/leads.service'
 import { LeadEventKind } from '~/modules/leads/lead-event.entity'
-import { canSeeLead, canSeeOrder, seesEveryone } from '~/modules/leads/lead.access'
+import { canSeeLead, canSeeOrder, seesAllOrders, seesMoney } from '~/modules/leads/lead.access'
+import { can } from '~/modules/auth/rules/access.rules'
 import type { IViewer } from '~/modules/leads/lead.access'
 import { ORDER_PREFIX, numberFromReference, reference } from '~/shared/helpers/reference'
 import { assertArchived, orderHasMoney, paymentsBlock } from '~/shared/helpers/archive'
@@ -23,7 +24,7 @@ import {
 import { OrderEventEntity } from './order-event.entity'
 import { CLOCK_STATUSES, clockPath, leadTriggerOf, tashkentDay } from './order-flow'
 import { DocumentsService } from './documents/documents.service'
-import { OrderItemsService } from './items/order-items.service'
+import { OrderItemsService, withoutCost } from './items/order-items.service'
 import { isEsimOrder, isMainLine } from './items/item-kinds'
 import { ESIM_CHECKS, TOUR_CHECKS, advanceTarget, confirmationOf } from './confirmation.rules'
 import { assertOrderTakesServices } from './items/item-rules'
@@ -348,6 +349,24 @@ export class OrdersService implements OnModuleInit {
 
   private documentGuard: ((documentId: string) => Promise<void>) | null = null
 
+  private receiptsReader: ((orderId: string) => Promise<Set<string>>) | null = null
+
+  registerReceipts(reader: (orderId: string) => Promise<Set<string>>): void {
+    this.receiptsReader = reader
+  }
+
+  async receiptsOf(orderId: string): Promise<Set<string>> {
+    return await this.receiptsReader?.(orderId) ?? new Set()
+  }
+
+  async responsibleFor(orderId: string): Promise<string | null> {
+    const order = await this.orders.findOne({ where: { id: orderId }, select: { id: true, managerId: true, leadId: true } })
+
+    if (!order || order.managerId) return order?.managerId ?? null
+
+    return (await this.leads.findOne({ where: { id: order.leadId }, select: { id: true, managerId: true } }))?.managerId ?? null
+  }
+
   registerDocumentGuard(guard: (documentId: string) => Promise<void>): void {
     this.documentGuard = guard
   }
@@ -589,7 +608,7 @@ export class OrdersService implements OnModuleInit {
 
     await this.recheckSignature(orderId)
 
-    return (await this.payloads([order]))[0]!
+    return (await this.payloads([order], viewer))[0]!
   }
 
   async customerMoney(orderId: string): Promise<IDocumentMoney & { paymentStatus: string }> {
@@ -663,13 +682,13 @@ export class OrdersService implements OnModuleInit {
     const rows = (await this.orders.find({ where: { leadId }, order: { createdAt: 'ASC' } }))
       .filter(row => canSeeOrder(viewer, row, lead))
 
-    return this.payloads(rows)
+    return this.payloads(rows, viewer)
   }
 
   async list(query: IOrderQuery, viewer: IViewer): Promise<IOrderPayload[]> {
     const rows = await this.filtered(query, viewer).take(500).getMany()
 
-    return this.payloads(rows)
+    return this.payloads(rows, viewer)
   }
 
   async page(
@@ -684,7 +703,7 @@ export class OrdersService implements OnModuleInit {
       this.filtered({ ...scope, status: OrderStatus.Completed }, viewer).getCount(),
       this.filtered({ ...scope, manager: 'me' }, viewer).getCount(),
       this.filtered({ ...scope, manager: 'none' }, viewer).getCount(),
-      this.payloads(rows),
+      this.payloads(rows, viewer),
       query.archived === '1' ? this.paidOrderIds(rows.map(row => row.id)) : Promise.resolve(null),
     ])
     const items = paid ? payloads.map(item => ({ ...item, has_payments: paid.has(item.uuid) })) : payloads
@@ -699,7 +718,7 @@ export class OrdersService implements OnModuleInit {
       ? '(o.archivedAt is not null or lead.archivedAt is not null)'
       : 'o.archivedAt is null and lead.archivedAt is null')
 
-    if (!seesEveryone(viewer)) {
+    if (!seesAllOrders(viewer)) {
       builder.andWhere('(o.managerId = :viewer or (o.managerId is null and lead.managerId = :viewer))', { viewer: viewer.id })
     }
 
@@ -739,7 +758,7 @@ export class OrdersService implements OnModuleInit {
   async one(id: string, viewer: IViewer): Promise<IOrderPayload> {
     const order = await this.visible(id, viewer)
 
-    return (await this.payloads([order]))[0]!
+    return (await this.payloads([order], viewer))[0]!
   }
 
   async assertVisible(id: string, viewer: IViewer): Promise<void> {
@@ -856,7 +875,7 @@ export class OrdersService implements OnModuleInit {
       if (input.children !== undefined) order.children = count(input.children)
       if (input.price_currency !== undefined) order.priceCurrency = text(input.price_currency, 8)
       if (input.manager_id !== undefined && (input.manager_id || null) !== order.managerId) {
-        if (!seesEveryone(viewer)) throw new ForbiddenException('Only a manager can reassign an order')
+        if (!can(viewer.role, 'leads.assign')) throw new ForbiddenException('Only a manager can reassign an order')
 
         const target = input.manager_id || null
 
@@ -912,7 +931,7 @@ export class OrdersService implements OnModuleInit {
 
     if (passportTouched && input.status === undefined && await this.advance(id, actorId)) return this.one(id, viewer)
 
-    return (await this.payloads([saved.order]))[0]!
+    return (await this.payloads([saved.order], viewer))[0]!
   }
 
   async archive(id: string, viewer: IViewer): Promise<IOrderPayload> {
@@ -934,7 +953,7 @@ export class OrdersService implements OnModuleInit {
       await this.orders.save(order)
     }
 
-    return (await this.payloads([order]))[0]!
+    return (await this.payloads([order], viewer))[0]!
   }
 
   async remove(id: string, viewer: IViewer): Promise<void> {
@@ -1161,7 +1180,7 @@ export class OrdersService implements OnModuleInit {
 
     if (!order) throw new NotFoundException('Order not found')
 
-    if (seesEveryone(viewer) || order.managerId === viewer.id) return order
+    if (seesAllOrders(viewer) || order.managerId === viewer.id) return order
 
     const lead = order.managerId ? null : await this.leads.findOne({ where: { id: order.leadId } })
 
@@ -1170,7 +1189,7 @@ export class OrdersService implements OnModuleInit {
     return order
   }
 
-  private async payloads(rows: OrderEntity[]): Promise<IOrderPayload[]> {
+  private async payloads(rows: OrderEntity[], viewer: IViewer): Promise<IOrderPayload[]> {
     const ids = rows.map(row => row.id)
     const leadIds = [...new Set(rows.map(row => row.leadId))]
     const [names, items, leads] = await Promise.all([
@@ -1182,7 +1201,11 @@ export class OrdersService implements OnModuleInit {
 
     const money = await this.moneyOf(rows, items)
 
-    return rows.map(row => ({ ...this.toPayload(row, names, items.get(row.id) ?? [], money.get(row.id)), client_id: clients.get(row.leadId) ?? null }))
+    return rows.map((row) => {
+      const payload = this.toPayload(row, names, items.get(row.id) ?? [], money.get(row.id))
+
+      return { ...payload, items: seesMoney(viewer) ? payload.items : payload.items.map(withoutCost), client_id: clients.get(row.leadId) ?? null }
+    })
   }
 
   private async moneyOf(rows: OrderEntity[], items: Map<string, IOrderItemPayload[]>): Promise<Map<string, IOrderMoney>> {

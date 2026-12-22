@@ -1,9 +1,10 @@
 import { BadRequestException, Controller, Get, Query, UseGuards } from '@nestjs/common'
 import { AuthGuard } from '~/modules/auth/guards/auth.guard'
 import { RolesGuard } from '~/modules/auth/guards/roles.guard'
-import { CurrentUser, Roles } from '~/modules/auth/decorators'
-import { UserRole } from '~/modules/auth/contracts/auth'
+import { Can, CurrentUser } from '~/modules/auth/decorators'
+import { can } from '~/modules/auth/rules/access.rules'
 import { AnalyticsService } from './analytics.service'
+import { reportFor } from './analytics.scope'
 import type { IAccessTokenClaims } from '~/modules/auth/contracts/auth'
 
 /**
@@ -12,7 +13,6 @@ import type { IAccessTokenClaims } from '~/modules/auth/contracts/auth'
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 const MAX_DAYS = 366
 const DEFAULT_DAYS = 30
-const SEES_EVERYONE = [UserRole.Manager, UserRole.Admin]
 
 const tashkentToday = (): string => new Date(Date.now() + 5 * 60 * 60 * 1000).toISOString().slice(0, 10)
 
@@ -26,12 +26,12 @@ const shift = (day: string, days: number): string => {
 
 @Controller('cms/analytics')
 @UseGuards(AuthGuard, RolesGuard)
-@Roles(UserRole.Agent, UserRole.Freelancer, UserRole.Manager, UserRole.Admin)
+@Can('analytics')
 export class AnalyticsController {
   constructor(private readonly analytics: AnalyticsService) {}
 
   @Get()
-  report(@Query('from') from: string | undefined, @Query('to') to: string | undefined, @CurrentUser() claims: IAccessTokenClaims) {
+  async report(@Query('from') from: string | undefined, @Query('to') to: string | undefined, @CurrentUser() claims: IAccessTokenClaims) {
     const end = to && ISO_DATE.test(to) ? to : tashkentToday()
     const start = from && ISO_DATE.test(from) ? from : shift(end, -(DEFAULT_DAYS - 1))
 
@@ -41,10 +41,12 @@ export class AnalyticsController {
 
     if (days > MAX_DAYS) throw new BadRequestException(`The period can be at most ${MAX_DAYS} days`)
 
-    return this.analytics.report({
+    const report = await this.analytics.report({
       from: start,
       to: end,
-      managerId: SEES_EVERYONE.includes(claims.role) ? null : claims.sub,
+      managerId: can(claims.role, 'analytics.all') ? null : claims.sub,
     })
+
+    return reportFor(report, claims.role)
   }
 }

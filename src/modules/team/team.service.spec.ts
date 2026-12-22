@@ -27,6 +27,9 @@ const admin: IViewer = { id: 'admin', role: UserRole.Admin } as IViewer
 
 let rows: IStaffRow[]
 let revoked: string[]
+let cutOff: string[]
+let handedOver: Array<{ from: string, to: string | null }>
+let openLeads: number
 let team: TeamService
 
 const keyOf = (phone: string): string => {
@@ -68,6 +71,9 @@ const staff = (id: string, overrides: Partial<IStaffRow> = {}): IStaffRow => ({
 beforeEach(() => {
   rows = [staff('admin', { role: UserRole.Admin }), staff('nodira', { phoneNumber: '+998901112233' }), staff('bekzod')]
   revoked = []
+  cutOff = []
+  handedOver = []
+  openLeads = 0
 
   const find = (id: string) => rows.find(row => row.id === id)
 
@@ -75,6 +81,7 @@ beforeEach(() => {
     {
       findOne: async ({ where }: { where: { id: string } }) => find(where.id) ?? null,
       findOneOrFail: async ({ where }: { where: { id: string } }) => find(where.id)!,
+      update: async ({ id }: { id: string }, patch: Partial<IStaffRow>) => { Object.assign(find(id)!, patch) },
     } as never,
     {
       emailExists: async (email: string) => rows.some(row => row.email === email),
@@ -94,9 +101,13 @@ beforeEach(() => {
     } as never,
     { revokeAllForUser: async (id: string) => { revoked.push(id) } } as never,
     { hash: async (value: string) => `h:${value}` } as never,
+    {
+      assertStaff: async () => undefined,
+      handOver: async (from: string, to: string | null) => { handedOver.push({ from, to }) },
+    } as never,
     {} as never,
-    {} as never,
-    { query: async () => [] } as never,
+    { query: async (sql: string) => (sql.includes('from leads') && openLeads ? [{ id: 'nodira', n: openLeads }] : []) } as never,
+    { changed: (id: string) => { cutOff.push(id) } } as never,
   )
 })
 
@@ -169,5 +180,57 @@ describe('resetting a password', () => {
     expect(status).toBe(410)
     expect(body).toMatchObject({ code: 'email_login_disabled', message: expect.stringMatching(/^Email and password sign-in is turned off/) })
     expect(revoked).toEqual([])
+  })
+})
+
+describe('changing a colleague\'s role', () => {
+  const finance: IViewer = { id: 'finance', role: UserRole.Finance } as IViewer
+
+  it('sets the role and cuts the open streams, without signing the person out', async () => {
+    const member = await team.setRole(admin, 'bekzod', { role: UserRole.Agent })
+
+    expect(member.role).toBe(UserRole.Agent)
+    expect(cutOff).toEqual(['bekzod'])
+    expect(revoked).toEqual([])
+  })
+
+  it('asks who takes the open work when the new role cannot hold leads', async () => {
+    openLeads = 3
+
+    const { status, body } = await failure(team.setRole(admin, 'nodira', { role: UserRole.Marketing }))
+
+    expect(status).toBe(409)
+    expect(body).toMatchObject({ code: 'open_work', leads: 3, orders: 0 })
+    expect(rows.find(row => row.id === 'nodira')!.role).toBe(UserRole.Manager)
+
+    await team.setRole(admin, 'nodira', { role: UserRole.Marketing, hand_to: null })
+
+    expect(handedOver).toEqual([{ from: 'nodira', to: null }])
+    expect(rows.find(row => row.id === 'nodira')!.role).toBe(UserRole.Marketing)
+  })
+
+  it('keeps the work when the new role still holds leads', async () => {
+    openLeads = 3
+    await team.setRole(admin, 'nodira', { role: UserRole.Agent })
+
+    expect(handedOver).toEqual([])
+  })
+
+  it('never makes a client, never touches the actor, and leaves administrators to administrators', async () => {
+    expect((await failure(team.setRole(admin, 'bekzod', { role: UserRole.Client }))).status).toBe(400)
+    expect((await failure(team.setRole(admin, 'admin', { role: UserRole.Agent }))).status).toBe(403)
+    expect((await failure(team.setRole(finance, 'admin', { role: UserRole.Agent }))).status).toBe(403)
+    expect((await failure(team.setRole(finance, 'bekzod', { role: UserRole.Admin }))).status).toBe(403)
+    expect((await team.setRole(finance, 'bekzod', { role: UserRole.Operations })).role).toBe(UserRole.Operations)
+  })
+})
+
+describe('deactivating a colleague', () => {
+  it('signs them out everywhere and cuts the open streams at once', async () => {
+    await team.archive(admin, 'nodira', null)
+
+    expect(rows.find(row => row.id === 'nodira')!.archivedAt).toBeInstanceOf(Date)
+    expect(revoked).toEqual(['nodira'])
+    expect(cutOff).toEqual(['nodira'])
   })
 })

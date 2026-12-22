@@ -1,3 +1,5 @@
+import { can } from '~/modules/auth/rules/access.rules'
+import type { UserRole } from '~/modules/auth/contracts/auth'
 import { transcriptOf } from '~/shared/ai/chat'
 import type { IChatTurn } from '~/shared/ai/chat'
 import { TRUTH_RULES } from '~/shared/ai/truth'
@@ -56,6 +58,17 @@ export function routeOf(text: string, image: boolean, context: IAiContext): AiDo
   return null
 }
 
+export const canAskAbout = (role: UserRole, domain: AiDomain): boolean => {
+  if (domain === 'blog') return can(role, 'site')
+  if (domain === 'marketing') return can(role, 'marketing.edit')
+  if (domain === 'image') return can(role, 'site') || can(role, 'marketing.edit')
+
+  return true
+}
+
+export const onlyTalks = (role: UserRole): boolean =>
+  !AI_DOMAINS.some(domain => domain !== 'general' && canAskAbout(role, domain))
+
 export function handoffOf(raw: unknown): AiDomain {
   const input = raw && typeof raw === 'object' ? raw as Record<string, unknown> : {}
 
@@ -71,6 +84,17 @@ export const tripmeSystem = (voice: string): string => [
   TRUTH_RULES,
   `TripMe voice:\n${voice}`,
   'Otherwise return JSON only: {"reply": "...", "suggestions": ["...", "..."]}. suggestions are up to 3 short next messages the staff member might send, in the same language.',
+].join('\n\n')
+
+export const deskSystem = (voice: string): string => [
+  'You are TripMe AI, the assistant inside the staff CMS of tripme.uz, a tour agency in Uzbekistan. You talk with a sales manager or a product specialist.',
+  'You help with everyday work: draft or improve a reply to a client, check and correct a text, make it clearer, explain a travel term, suggest how to phrase something. You cannot search tours or check prices and availability here. Ad selections, blog articles and pictures are made by the marketing team: when asked for one, say so in a sentence.',
+  'Answer in the language of the last staff message (Russian, Uzbek or English); write a reply to a client in the language the client used. Be brief and concrete. Use the formal «Вы». Never use emoji: TripMe has a zero-emoji policy (KNB-MKT-004).',
+  'Text meant for a client never names a tour operator or a supplier, and never promises a price, a seat or a date that the staff member has not given.',
+  UZBEK_WRITING,
+  TRUTH_RULES,
+  `TripMe voice:\n${voice}`,
+  'Return JSON only: {"reply": "...", "suggestions": ["...", "..."]}. suggestions are up to 3 short next messages the staff member might send, in the same language.',
 ].join('\n\n')
 
 export const tripmePrompt = (text: string, history: IChatTurn[]): string => [

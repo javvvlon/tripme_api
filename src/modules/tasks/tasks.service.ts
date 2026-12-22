@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { In, IsNull, Not, Repository } from 'typeorm'
 import { UserEntity } from '~/modules/auth/entities'
-import { STAFF_ROLES, seesEveryone } from '~/modules/leads/lead.access'
+import { STAFF_ROLES, can } from '~/modules/auth/rules/access.rules'
 import type { IViewer } from '~/modules/leads/lead.access'
 import { TaskEntity, TaskEventEntity } from './task.entities'
 import { assertArchived } from '~/shared/helpers/archive'
@@ -108,12 +108,22 @@ export class TasksService {
     return { items: TASK_STATUSES }
   }
 
+  async colleagues(): Promise<Array<{ uuid: string, name: string, role: string }>> {
+    const rows = await this.users.find({
+      where: { role: In(STAFF_ROLES), archivedAt: IsNull(), deletedAt: IsNull() },
+      select: { id: true, firstName: true, lastName: true, email: true, role: true },
+      order: { firstName: 'ASC', lastName: 'ASC' },
+    })
+
+    return rows.map(row => ({ uuid: row.id, name: [row.firstName, row.lastName].filter(Boolean).join(' ') || row.email || '—', role: row.role }))
+  }
+
   async list(query: ITaskQuery, viewer: IViewer): Promise<ITaskPayload[]> {
     const builder = this.tasks.createQueryBuilder('t')
 
     builder.where(query.archived === '1' ? 't.archived_at is not null' : 't.archived_at is null')
 
-    if (!seesEveryone(viewer)) builder.andWhere('(t.assignee_id = :me or t.author_id = :me)', { me: viewer.id })
+    if (!can(viewer.role, 'tasks.all')) builder.andWhere('(t.assignee_id = :me or t.author_id = :me)', { me: viewer.id })
     if (query.mine === '1') builder.andWhere('t.assignee_id = :me', { me: viewer.id })
     if (query.status && TASK_STATUSES.includes(query.status)) builder.andWhere('t.status = :status', { status: query.status })
 
@@ -125,7 +135,7 @@ export class TasksService {
             and (:everyone or p.assignee_id = :me or p.author_id = :me)
             ${query.mine === '1' ? 'and p.assignee_id = :me' : ''}
         ))`,
-        { everyone: seesEveryone(viewer), me: viewer.id },
+        { everyone: can(viewer.role, 'tasks.all'), me: viewer.id },
       )
     }
     if (query.parent && /^[0-9a-f-]{36}$/i.test(query.parent)) builder.andWhere('t.parent_id = :parent', { parent: query.parent })

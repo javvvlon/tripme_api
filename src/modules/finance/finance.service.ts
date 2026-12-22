@@ -7,7 +7,7 @@ import type { IOrderMoney, IOrderMoneyInput } from '~/modules/orders/orders.serv
 import type { IOrderItemPayload } from '~/modules/orders/items/order-items.service'
 import { DocumentsService } from '~/modules/orders/documents/documents.service'
 import { LeadsService } from '~/modules/leads/leads.service'
-import { seesEveryone } from '~/modules/leads/lead.access'
+import { seesMoney } from '~/modules/leads/lead.access'
 import type { IViewer } from '~/modules/leads/lead.access'
 import type { IUploadedFile } from '~/shared/storage/storage.service'
 import { PaymentEntity } from './payment.entity'
@@ -111,8 +111,8 @@ export interface IFinancePayload {
   received_uzs: number
   balance_uzs: number
   overpaid_uzs: number
-  paid_to_suppliers_uzs: number | null
-  revenue_uzs: number | null
+  paid_to_suppliers_uzs?: number
+  revenue_uzs?: number
   deposit_percent: number
   deposit_uzs: number
   deposit_met: boolean
@@ -229,8 +229,8 @@ export class FinanceService {
     const fiscalKind = String(input.fiscal_kind ?? '').trim()
 
     if (fiscal && fiscalKind && !kindAllowed(direction, fiscalKind)) throw new BadRequestException('This receipt kind does not match the payment')
-    if (!CUSTOMER_DIRECTIONS.includes(direction) && !seesEveryone(viewer)) {
-      throw new ForbiddenException('Only a manager records money paid to suppliers')
+    if (!CUSTOMER_DIRECTIONS.includes(direction) && !seesMoney(viewer)) {
+      throw new ForbiddenException('Only administration and finance record money paid to suppliers')
     }
 
     const { supplierId } = await this.orders.moneyContextOf(orderId)
@@ -295,7 +295,7 @@ export class FinanceService {
 
     const existing = await this.receipts.findOne({ where: { paymentId } })
 
-    if (existing && !seesEveryone(viewer)) throw new ForbiddenException('Only a manager can replace a fiscal receipt')
+    if (existing && !seesMoney(viewer)) throw new ForbiddenException('Only administration and finance can replace a fiscal receipt')
 
     await this.receipts.save({ ...this.receiptOf(payment, kind, link, FiscalSource.Manual, viewer.id), ...(existing ? { id: existing.id, createdAt: existing.createdAt } : {}) })
 
@@ -307,7 +307,7 @@ export class FinanceService {
   }
 
   async reverse(paymentId: string, note: unknown, viewer: IViewer): Promise<IFinancePayload> {
-    if (!seesEveryone(viewer)) throw new ForbiddenException('Only a manager can reverse a payment')
+    if (!seesMoney(viewer)) throw new ForbiddenException('Only administration and finance can reverse a payment')
 
     const original = await this.payments.findOne({ where: { id: paymentId } })
 
@@ -467,6 +467,12 @@ export class FinanceService {
     return first
   }
 
+  async receiptsOf(orderId: string): Promise<Set<string>> {
+    const rows = await this.payments.find({ where: { orderId }, select: { id: true, receiptDocumentId: true } })
+
+    return new Set(rows.map(row => row.receiptDocumentId).filter((id): id is string => Boolean(id)))
+  }
+
   async assertNotReceipt(documentId: string): Promise<void> {
     if (await this.payments.exists({ where: { receiptDocumentId: documentId } })) {
       throw new ConflictException('A payment receipt cannot be deleted')
@@ -484,7 +490,7 @@ export class FinanceService {
     const today = await this.operatorRates.today(context.supplierId)
 
     const summary = summarize(priced(items), ledgerOf(rows), context.depositPercent, context.legacyPaid, today.rates)
-    const elevated = seesEveryone(viewer)
+    const elevated = seesMoney(viewer)
     const reversed = new Set(rows.map(row => row.reversesPaymentId).filter(Boolean))
     const receipts = new Map(documents.map(document => [document.id, { id: document.id, name: document.name }]))
     const names = await this.leads.namesOf(rows.map(row => row.recordedBy))
@@ -500,8 +506,7 @@ export class FinanceService {
       received_uzs: summary.receivedUzs,
       balance_uzs: summary.balanceUzs,
       overpaid_uzs: summary.overpaidUzs,
-      paid_to_suppliers_uzs: elevated ? summary.paidToSuppliersUzs : null,
-      revenue_uzs: elevated ? summary.revenueUzs : null,
+      ...(elevated ? { paid_to_suppliers_uzs: summary.paidToSuppliersUzs, revenue_uzs: summary.revenueUzs } : {}),
       deposit_percent: summary.depositPercent,
       deposit_uzs: summary.depositUzs,
       deposit_met: summary.depositMet,

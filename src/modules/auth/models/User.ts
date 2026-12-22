@@ -1,5 +1,6 @@
 import { Model } from '~/shared/helpers/model'
 import { AGENT_ROLES, UserRole } from '~/modules/auth/contracts/auth'
+import { accessOf, can } from '~/modules/auth/rules/access.rules'
 import type { IUserRaw } from '~/modules/auth/contracts/auth'
 import type { UserEntity } from '~/modules/auth/entities'
 
@@ -42,7 +43,7 @@ export class User extends Model<IUser> {
   }
 
   public canSeeAllClients(): boolean {
-    return this.get('role') === UserRole.Manager || this.get('role') === UserRole.Admin
+    return can(this.get('role'), 'leads.all')
   }
 
   public toPublic(): IUserRaw {
@@ -56,6 +57,7 @@ export class User extends Model<IUser> {
       is_verified: this.get('isVerified'),
       phone_verified: this.get('phoneVerified'),
       has_password: Boolean(this.get('passwordHash')),
+      ...(this.get('role') === UserRole.Client ? {} : { access: [...accessOf(this.get('role'))] }),
     }
   }
 }

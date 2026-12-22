@@ -4,7 +4,7 @@ import { InjectRepository } from '@nestjs/typeorm'
 import { IsNull, Not } from 'typeorm'
 import type { Repository } from 'typeorm'
 import { UserEntity } from '~/modules/auth/entities'
-import { UserRole } from '~/modules/auth/contracts/auth'
+import { can } from '~/modules/auth/rules/access.rules'
 import { siteUrl } from '~/modules/esim/esim.links'
 import { MarketingBotLinkEntity } from '../selection.entity'
 import { MarketingService } from '../marketing.service'
@@ -26,8 +26,6 @@ export interface IBotLink {
   url: string
   expires_at: string
 }
-
-const MARKETING_ROLES = [UserRole.Agent, UserRole.Manager, UserRole.Admin]
 
 const SEEN_UPDATES = 500
 
@@ -187,7 +185,7 @@ export class BotIntakeService implements OnModuleInit {
     const userId = userOfCode(code, this.secret)
     const user = userId ? await this.users.findOne({ where: { id: userId } }) : null
 
-    if (!user || user.archivedAt || !MARKETING_ROLES.includes(user.role)) return BOT_TEXT.expired
+    if (!user || user.archivedAt || !can(user.role, 'marketing.edit')) return BOT_TEXT.expired
 
     await this.links.update({ userId: user.id, archivedAt: IsNull(), telegramId: Not(telegramId) }, { archivedAt: new Date() })
     await this.links.save(this.links.create({ telegramId, userId: user.id, username: username.slice(0, 64), linkedAt: new Date(), archivedAt: null }))
@@ -199,7 +197,7 @@ export class BotIntakeService implements OnModuleInit {
     const link = await this.links.findOne({ where: { telegramId, archivedAt: IsNull() } })
     const user = link ? await this.users.findOne({ where: { id: link.userId } }) : null
 
-    return user && !user.archivedAt && MARKETING_ROLES.includes(user.role) ? user : null
+    return user && !user.archivedAt && can(user.role, 'marketing.edit') ? user : null
   }
 
   private allow(userId: string): boolean {

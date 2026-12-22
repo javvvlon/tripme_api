@@ -2,8 +2,8 @@ import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, P
 import { FileInterceptor } from '@nestjs/platform-express'
 import { AuthGuard } from '~/modules/auth/guards/auth.guard'
 import { RolesGuard } from '~/modules/auth/guards/roles.guard'
-import { CurrentUser, Roles } from '~/modules/auth/decorators'
-import { UserRole } from '~/modules/auth/contracts/auth'
+import { Can, CurrentUser } from '~/modules/auth/decorators'
+import { can } from '~/modules/auth/rules/access.rules'
 import type { IAccessTokenClaims } from '~/modules/auth/contracts/auth'
 import { MAX_IMAGE_BYTES } from '~/shared/storage/storage.service'
 import type { IUploadedFile } from '~/shared/storage/storage.service'
@@ -23,7 +23,7 @@ import { MAX_IMPORT_BYTES } from './hotel-import'
  */
 @Controller('cms/hotels')
 @UseGuards(AuthGuard, RolesGuard)
-@Roles(UserRole.Manager, UserRole.Admin)
+@Can('site')
 export class HotelsAdminController {
   constructor(
     private readonly hotels: HotelsService,
@@ -121,6 +121,7 @@ export class HotelsAdminController {
   }
 
   @Post('import')
+  @Can('site.publish')
   @HttpCode(200)
   importCommit(@Body() body: IImportCommitBody, @CurrentUser() user: IAccessTokenClaims) {
     return this.imports.commit(body ?? {}, user.sub)
@@ -140,34 +141,39 @@ export class HotelsAdminController {
 
   @Patch(':id')
   update(@Param('id', ParseUUIDPipe) id: string, @Body() body: Record<string, unknown>, @CurrentUser() user: IAccessTokenClaims) {
-    return this.hotels.update(id, body ?? {}, user.sub)
+    return this.hotels.update(id, body ?? {}, user.sub, can(user.role, 'site.publish'))
   }
 
   @Post(':id/publish')
+  @Can('site.publish')
   @HttpCode(200)
   publish(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: IAccessTokenClaims) {
     return this.hotels.publish(id, user.sub)
   }
 
   @Post(':id/unpublish')
+  @Can('site.publish')
   @HttpCode(200)
   unpublish(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: IAccessTokenClaims) {
     return this.hotels.unpublish(id, user.sub)
   }
 
   @Post(':id/archive')
+  @Can('site.publish')
   @HttpCode(200)
   archive(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: IAccessTokenClaims) {
     return this.hotels.archive(id, user.sub)
   }
 
   @Post(':id/restore')
+  @Can('site.publish')
   @HttpCode(200)
   restore(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: IAccessTokenClaims) {
     return this.hotels.restore(id, user.sub)
   }
 
   @Delete(':id')
+  @Can('site.publish')
   @HttpCode(204)
   async remove(@Param('id', ParseUUIDPipe) id: string): Promise<void> {
     await this.hotels.remove(id)

@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Pu
 import type { Request } from 'express'
 import { AuthGuard, clientIp } from '~/modules/auth/guards/auth.guard'
 import { RolesGuard } from '~/modules/auth/guards/roles.guard'
-import { CurrentUser, Roles } from '~/modules/auth/decorators'
+import { Can, CurrentUser, Roles } from '~/modules/auth/decorators'
 import { UserRole } from '~/modules/auth/contracts/auth'
 import type { IAccessTokenClaims } from '~/modules/auth/contracts/auth'
 import { viewerOf } from '~/modules/leads/lead.access'
@@ -16,7 +16,7 @@ const localeOf = (value: unknown): string => (typeof value === 'string' && ['ru'
 
 @Controller('cms/orders/:id/signing')
 @UseGuards(AuthGuard, RolesGuard)
-@Roles(UserRole.Agent, UserRole.Manager, UserRole.Admin)
+@Can('orders')
 export class StaffSigningController {
   constructor(private readonly signing: SigningService) {}
 
@@ -26,28 +26,33 @@ export class StaffSigningController {
   }
 
   @Put('travellers')
+  @Can('orders.edit')
   travellers(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() claims: IAccessTokenClaims, @Body() body: { travellers?: unknown }) {
     return this.signing.setTravellers(id, viewerOf(claims), body?.travellers)
   }
 
   @Put('terms')
+  @Can('orders.edit')
   terms(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() claims: IAccessTokenClaims, @Body() body: { text?: unknown }) {
     return this.signing.setTerms(id, viewerOf(claims), body?.text)
   }
 
   @Post()
+  @Can('orders.edit')
   @HttpCode(201)
   send(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() claims: IAccessTokenClaims) {
     return this.signing.send(id, viewerOf(claims))
   }
 
   @Post('remind')
+  @Can('orders.edit')
   @HttpCode(201)
   remind(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() claims: IAccessTokenClaims) {
     return this.signing.remind(id, viewerOf(claims))
   }
 
   @Delete()
+  @Can('orders.edit')
   withdraw(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() claims: IAccessTokenClaims) {
     return this.signing.withdraw(id, viewerOf(claims))
   }

@@ -184,14 +184,6 @@ export class DocumentsService {
     }, DOCUMENTS_FOLDER, { allowed: ['application/pdf'], maxBytes: MAX_ATTACHMENT_BYTES })
   }
 
-  async orderIdOf(id: string): Promise<string> {
-    const document = await this.documents.findOne({ where: { id }, select: { id: true, orderId: true } })
-
-    if (!document) throw new NotFoundException('Document not found')
-
-    return document.orderId
-  }
-
   async find(id: string): Promise<OrderDocumentEntity | null> {
     return this.documents.findOne({ where: { id } })
   }

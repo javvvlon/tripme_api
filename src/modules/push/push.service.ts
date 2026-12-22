@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { In, IsNull, Repository } from 'typeorm'
-import { UserRole } from '~/modules/auth/contracts/auth'
+import { rolesWith } from '~/modules/auth/rules/access.rules'
 import { UserEntity } from '~/modules/auth/entities'
 import { LeadEntity } from '~/modules/leads/lead.entity'
 import { OrderEntity } from '~/modules/orders/order.entity'
@@ -135,7 +135,7 @@ export class PushService {
 
     if (reachable.length) return reachable
 
-    const managers = await this.users.find({ where: { role: In([UserRole.Manager, UserRole.Admin]), deletedAt: IsNull(), archivedAt: IsNull() } })
+    const managers = await this.users.find({ where: { role: In(rolesWith('messages.all')), deletedAt: IsNull(), archivedAt: IsNull() } })
 
     return managers.filter(staffReachable).map(user => user.id)
   }

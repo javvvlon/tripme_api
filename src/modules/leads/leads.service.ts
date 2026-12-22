@@ -12,7 +12,8 @@ import { LeadEventEntity, LeadEventKind } from './lead-event.entity'
 import { autoPath } from './lead.flow'
 import type { LeadTrigger } from './lead.flow'
 import { agesOf, partyOf } from './lead.party'
-import { QUEUE_STATUSES, STAFF_ROLES, canSeeLead, seesEveryone } from './lead.access'
+import { LEAD_HOLDERS, can } from '~/modules/auth/rules/access.rules'
+import { QUEUE_STATUSES, canSeeLead, seesAllLeads } from './lead.access'
 import type { IViewer } from './lead.access'
 import { assertArchived, orderHasMoney } from '~/shared/helpers/archive'
 import { SupplierPrivacyService } from '~/modules/suppliers/privacy/supplier-privacy.service'
@@ -464,7 +465,7 @@ export class LeadsService {
 
     builder.andWhere(query.archived === '1' ? 'lead.archivedAt is not null' : 'lead.archivedAt is null')
 
-    if (!seesEveryone(viewer)) {
+    if (!seesAllLeads(viewer)) {
       builder.andWhere(new Brackets((where) => {
         where
           .where('lead.managerId = :viewer', { viewer: viewer.id })
@@ -703,7 +704,7 @@ export class LeadsService {
 
   async staff(): Promise<IStaffMember[]> {
     const rows = await this.users.find({
-      where: { role: In(STAFF_ROLES), archivedAt: IsNull() },
+      where: { role: In(LEAD_HOLDERS), archivedAt: IsNull() },
       select: { id: true, firstName: true, lastName: true, email: true, role: true },
       order: { firstName: 'ASC', lastName: 'ASC' },
     })
@@ -768,7 +769,7 @@ export class LeadsService {
   }
 
   async assertStaff(id: string): Promise<void> {
-    const found = await this.users.findOne({ where: { id, role: In(STAFF_ROLES), archivedAt: IsNull() }, select: { id: true } })
+    const found = await this.users.findOne({ where: { id, role: In(LEAD_HOLDERS), archivedAt: IsNull() }, select: { id: true } })
 
     if (!found) throw new BadRequestException('A lead can only go to an agent or a manager')
   }
@@ -782,7 +783,7 @@ export class LeadsService {
   }
 
   private async reassign(manager: EntityManager, lead: LeadEntity, target: string | null, viewer: IViewer): Promise<void> {
-    if (!seesEveryone(viewer)) throw new ForbiddenException('Only a manager can reassign a lead')
+    if (!can(viewer.role, 'leads.assign')) throw new ForbiddenException('Only a manager can reassign a lead')
 
     if (target) await this.assertStaff(target)
 
