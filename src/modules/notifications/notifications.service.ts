@@ -5,6 +5,7 @@ import { MESSENGER } from '~/shared/messaging/messenger'
 import type { IMessenger } from '~/shared/messaging/messenger'
 import { messageText, threadText, withReceipt } from '~/shared/messaging/templates'
 import { smsNotificationsOn } from '~/shared/messaging/sms.rules'
+import { mailNotificationsOn } from '~/shared/messaging/mail/mail.config'
 import type { MessageKind } from '~/shared/messaging/templates'
 import { ORDER_PREFIX, reference } from '~/shared/helpers/reference'
 import { phoneKey } from '~/shared/helpers/phone'
@@ -102,7 +103,7 @@ export class NotificationsService {
     const route = routeOf({
       email,
       phone: key ? `+${key}` : null,
-      open: { email: this.messenger.available('email'), sms: this.messenger.available('sms') && smsNotificationsOn() },
+      open: { email: this.messenger.available('email') && mailNotificationsOn(), sms: this.messenger.available('sms') && smsNotificationsOn() },
     })
 
     if (!route) {

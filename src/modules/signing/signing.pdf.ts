@@ -21,6 +21,7 @@ export interface IAcceptanceSheet {
   depositUzs: number | null
   signedAt: Date
   phone: string
+  email: string
   channel: string
   otpSessionId: string
   eventId: string
@@ -98,6 +99,7 @@ export function acceptanceSheetFacts(sheet: IAcceptanceSheet): { trip: IFact[], 
     ],
     stamp: [
       { label: 'Телефон подписанта', value: sheet.phone },
+      ...(sheet.email ? [{ label: 'Email подписанта', value: sheet.email }] : []),
       { label: 'Дата и время', value: `${tashkentStamp(sheet.signedAt)} (Ташкент, UTC+5)` },
       { label: 'Код получен', value: CHANNELS[sheet.channel] ?? sheet.channel },
       { label: 'Сессия кода', value: sheet.otpSessionId, code: true },

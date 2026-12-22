@@ -7,6 +7,8 @@ import { LogMessenger, devChannels } from './log.messenger'
 import { RoutingMessenger } from './routing.messenger'
 import { EskizClient } from './eskiz/eskiz.client'
 import { eskizConfig } from './eskiz/eskiz.config'
+import { SmtpClient } from './mail/mail.client'
+import { mailConfig } from './mail/mail.config'
 import { SmsMessageEntity } from './sms-message.entity'
 import { SmsRecords } from './sms.records'
 import type { ISmsRecords } from './sms.records'
@@ -21,9 +23,12 @@ function createMessenger(records: ISmsRecords, cache: CacheService): RoutingMess
   const sms = config
     ? { client: new EskizClient(config, cache.store), notifications: config.notifications, callbackSecret: config.callbackSecret, apiUrl: config.apiUrl }
     : null
-  const messenger = new RoutingMessenger(new LogMessenger(devChannels()), records, sms)
+  const mail = mailConfig()
+  const messenger = new RoutingMessenger(new LogMessenger(devChannels()), records, sms, mail ? { client: new SmtpClient(mail), notifications: mail.notifications } : null)
 
   new Logger('Messenger').log(`sms: ${messenger.smsProvider}${config ? ` (notification SMS ${config.notifications ? 'on' : 'off'}; delivery callback ${config.callbackSecret && config.apiUrl ? 'on' : 'off'})` : ''}`)
+
+  new Logger('Messenger').log(`email: ${messenger.mailProvider}${mail ? ` (notification emails ${mail.notifications ? 'on' : 'off'})` : ''}`)
 
   return messenger
 }

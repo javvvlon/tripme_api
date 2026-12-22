@@ -25,6 +25,7 @@ const sheet: IAcceptanceSheet = {
   depositUzs: 3594000,
   signedAt: new Date('2026-12-03T09:22:07Z'),
   phone: '+998901234547',
+  email: '',
   channel: 'sms',
   otpSessionId: '7c1d2f60-3b8a-4f0e-9c55-2a1e7d9b4f10',
   eventId: '0b6a8e12-5d4c-4a3f-8e21-9f7c6b5a4d30',
@@ -47,6 +48,17 @@ describe('acceptance sheet', () => {
     ])
     expect(rows.stamp.find(row => row.label === 'Дата и время')!.value).toBe('03.12.2026 14:22:07 (Ташкент, UTC+5)')
     expect(rows.stamp.find(row => row.label === 'Код получен')!.value).toBe('SMS')
+  })
+
+  it('names the address when the code came by email', () => {
+    const stamp = acceptanceSheetFacts({ ...sheet, phone: '+77011234567', email: 'timur@example.com', channel: 'email' }).stamp
+
+    expect(stamp.slice(0, 2)).toEqual([
+      { label: 'Телефон подписанта', value: '+77011234567' },
+      { label: 'Email подписанта', value: 'timur@example.com' },
+    ])
+    expect(stamp.find(row => row.label === 'Код получен')!.value).toBe('Email')
+    expect(acceptanceSheetFacts(sheet).stamp.some(row => row.label === 'Email подписанта')).toBe(false)
   })
 
   it('states what was accepted with the offer version', () => {

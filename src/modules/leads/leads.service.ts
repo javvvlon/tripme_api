@@ -57,6 +57,12 @@ export interface ILeadInput {
   trip?: ILeadTripInput
 }
 
+export function assertRequest(input: ILeadInput, needsConsent: boolean): void {
+  if (!text(input.first_name, 120)) throw new BadRequestException('A first name is required')
+  if (!text(input.phone, 40)) throw new BadRequestException('A phone number is required')
+  if (needsConsent && input.consent !== true) throw new BadRequestException('Consent to the processing of personal data is required')
+}
+
 export const LEAD_SORTS = {
   order: 'lead.orderId',
   created: 'lead.createdAt',
@@ -390,12 +396,7 @@ export class LeadsService {
     const firstName = text(input.first_name, 120)
     const phone = text(input.phone, 40)
 
-    if (!firstName) throw new BadRequestException('A first name is required')
-    if (!phone) throw new BadRequestException('A phone number is required')
-
-    if (source === LeadSource.Site && !signedIn && input.consent !== true) {
-      throw new BadRequestException('Consent to the processing of personal data is required')
-    }
+    assertRequest(input, source === LeadSource.Site && !signedIn)
 
     const trip = input.trip ?? {}
     const ages = agesOf(input.children_ages ?? trip.kid_ages)

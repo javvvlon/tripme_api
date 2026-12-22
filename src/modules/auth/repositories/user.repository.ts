@@ -1,6 +1,6 @@
 import { ConflictException, Injectable } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
-import { Repository } from 'typeorm'
+import { IsNull, Repository } from 'typeorm'
 import { UserEntity } from '~/modules/auth/entities'
 import { User } from '~/modules/auth/models/User'
 import { UserRole } from '~/modules/auth/contracts/auth'
@@ -118,7 +118,7 @@ export class UserRepository {
 
   async updateProfile(
     id: string,
-    changes: { firstName?: string, lastName?: string, phoneNumber?: string, email?: string, phoneVerifiedAt?: null },
+    changes: { firstName?: string, lastName?: string, phoneNumber?: string, email?: string, emailAddedAt?: Date, phoneVerifiedAt?: null },
   ): Promise<void> {
     try {
       await this.users.update({ id }, changes)
@@ -173,6 +173,10 @@ export class UserRepository {
       if (isUniqueViolation(error)) throw phoneTaken()
       throw error
     }
+  }
+
+  async recordConsent(id: string, at: Date): Promise<void> {
+    await this.users.update({ id, consentAt: IsNull() }, { consentAt: at })
   }
 
   async setStaffPhone(id: string, phone: string): Promise<void> {

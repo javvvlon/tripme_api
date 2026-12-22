@@ -4,11 +4,10 @@ import { VerificationService } from '~/modules/auth/services/verification.servic
 import { PhoneLoginService } from '~/modules/auth/services/phone-login.service'
 import { TokenService } from '~/modules/auth/services/token.service'
 import { SessionRepository } from '~/modules/auth/repositories/session.repository'
-import { bearerToken, clientIp } from '~/modules/auth/guards/auth.guard'
+import { bearerToken, clientIp, requestContext } from '~/modules/auth/guards/auth.guard'
 import { parseEmail, parseLogin, parseLoginPhone, parsePhoneVerification, parseSignup, parseVerification } from '~/modules/auth/validation/payloads'
 import { assertEmailLogin, requestLocale, smsOnly } from '~/modules/auth/rules/sms-only.rules'
 import type { IAuthCapabilities, IPhoneCodeSent, IPhoneLoginTokens, ITokenPair } from '~/modules/auth/contracts/auth'
-import type { IRequestContext } from '~/modules/auth/services/auth.service'
 import type { Request } from 'express'
 
 /**
@@ -29,7 +28,7 @@ export class AuthController {
   async login(@Body() body: Record<string, unknown>, @Req() request: Request): Promise<ITokenPair> {
     assertEmailLogin(localeOf(body, request))
 
-    return this.auth.login(parseLogin(body), context(request))
+    return this.auth.login(parseLogin(body), requestContext(request))
   }
 
   @Post('signup')
@@ -37,7 +36,7 @@ export class AuthController {
   async signup(@Body() body: Record<string, unknown>, @Req() request: Request): Promise<ITokenPair> {
     assertEmailLogin(localeOf(body, request))
 
-    return this.auth.signup(parseSignup(body), context(request))
+    return this.auth.signup(parseSignup(body), requestContext(request))
   }
 
   @Post('login/refresh')
@@ -45,7 +44,7 @@ export class AuthController {
   async refresh(@Req() request: Request): Promise<ITokenPair> {
     const token = bearerToken(request) ?? ''
 
-    return this.auth.refresh(token, context(request))
+    return this.auth.refresh(token, requestContext(request))
   }
 
   @Post('logout')
@@ -81,7 +80,7 @@ export class AuthController {
   @Post('phone/verify')
   @HttpCode(200)
   async verifyLoginCode(@Body() body: Record<string, unknown>, @Req() request: Request): Promise<IPhoneLoginTokens> {
-    return this.phoneLogin.verify(parsePhoneVerification(body), context(request), clientIp(request))
+    return this.phoneLogin.verify(parsePhoneVerification(body), requestContext(request), clientIp(request))
   }
 
   @Post('send-verification-message')
@@ -109,7 +108,7 @@ export class AuthController {
     const code = typeof body?.code === 'string' ? body.code : ''
     const password = typeof body?.password === 'string' ? body.password : ''
 
-    return this.verification.resetPassword(email, code, password, context(request))
+    return this.verification.resetPassword(email, code, password, requestContext(request))
   }
 
   @Post('verify')
@@ -119,15 +118,8 @@ export class AuthController {
 
     const { email, code } = parseVerification(body)
 
-    return this.verification.verify(email, code, context(request))
+    return this.verification.verify(email, code, requestContext(request))
   }
 }
 
 const localeOf = (body: unknown, request: Request) => requestLocale(body, request.headers['accept-language'])
-
-function context(request: Request): IRequestContext {
-  return {
-    userAgent: request.headers['user-agent']?.slice(0, 300),
-    ip: request.ip,
-  }
-}

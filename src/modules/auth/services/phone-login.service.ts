@@ -20,6 +20,23 @@ export interface IPhoneVerifyInput {
   consent: boolean
 }
 
+export interface IGuestVerifyInput extends IPhoneVerifyInput {
+  firstName: string
+  lastName: string
+}
+
+export interface IGuestSession {
+  userId: string
+  tokens: IPhoneLoginTokens
+}
+
+interface ISettled {
+  user: User
+  created: boolean
+}
+
+export const STAFF_PHONE = 'staff_phone'
+
 const CLOSED = 'Вход по номеру телефона пока недоступен'
 
 @Injectable()
@@ -48,6 +65,25 @@ export class PhoneLoginService {
   }
 
   async verify(input: IPhoneVerifyInput, context: IRequestContext, ip: string): Promise<IPhoneLoginTokens> {
+    const { user, created } = await this.enter(input, ip)
+
+    return { ...await this.tokens.issue(user, context), is_new: isNewProfile(created, user.get('firstName')) }
+  }
+
+  async verifyGuest(input: IGuestVerifyInput, context: IRequestContext, ip: string): Promise<IGuestSession> {
+    const { user, created } = await this.enter(input, ip, true)
+    const userId = user.get('id')
+
+    if (isNewProfile(created, user.get('firstName'))) {
+      await this.users.updateProfile(userId, { firstName: input.firstName, lastName: input.lastName })
+    }
+
+    await this.users.recordConsent(userId, new Date())
+
+    return { userId, tokens: { ...await this.tokens.issue(user, context), is_new: created } }
+  }
+
+  private async enter(input: IPhoneVerifyInput, ip: string, clientsOnly = false): Promise<ISettled> {
     this.codes.assertOpen(input.phone, CLOSED)
 
     const codeId = await this.codes.check('login', input.phone, input.code, ip)
@@ -58,16 +94,20 @@ export class PhoneLoginService {
       throw new BadRequestException({ statusCode: 400, code: 'consent_required', message: 'Нужно согласие на обработку персональных данных' })
     }
 
+    if (clientsOnly && decision.kind === 'sign_in' && decision.staff) {
+      throw new ForbiddenException({ statusCode: 403, code: STAFF_PHONE, message: 'Это номер сотрудника TripMe. Войдите в рабочий кабинет или укажите номер клиента' })
+    }
+
     await this.codes.consume(codeId)
 
-    const { user, created } = await this.settle(decision, input.phone)
+    const settled = await this.settle(decision, input.phone)
 
-    await this.verification.phoneConfirmed(user.get('id'), key)
+    await this.verification.phoneConfirmed(settled.user.get('id'), key)
 
-    return { ...await this.tokens.issue(user, context), is_new: isNewProfile(created, user.get('firstName')) }
+    return settled
   }
 
-  private async settle(decision: Exclude<PhoneDecision, { kind: 'consent_required' }>, phone: string): Promise<{ user: User, created: boolean }> {
+  private async settle(decision: Exclude<PhoneDecision, { kind: 'consent_required' }>, phone: string): Promise<ISettled> {
     switch (decision.kind) {
       case 'ambiguous':
         throw new ConflictException({ statusCode: 409, code: 'phone_ambiguous', message: 'Этот номер указан в нескольких аккаунтах. Попросите администратора TripMe исправить номер.' })

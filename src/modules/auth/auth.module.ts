@@ -52,6 +52,6 @@ import { AccessHub } from './services/access.hub'
     RolesGuard,
     AccessHub,
   ],
-  exports: [AuthGuard, OptionalAuthGuard, RolesGuard, AccessHub, TokenService, UserRepository, PasswordService, VerificationService, SessionRepository, AuthService, PhoneCodeService],
+  exports: [AuthGuard, OptionalAuthGuard, RolesGuard, AccessHub, TokenService, UserRepository, PasswordService, VerificationService, SessionRepository, AuthService, PhoneCodeService, PhoneLoginService],
 })
 export class AuthModule {}

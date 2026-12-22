@@ -4,6 +4,9 @@ import type { Channel, IMessage, IMessenger } from './messenger'
 import { LogMessenger } from './log.messenger'
 import { EskizClient } from './eskiz/eskiz.client'
 import type { ISmsRecords } from './sms.records'
+import { mailKindAllowed } from './mail/mail.config'
+import type { IMailClient } from './mail/mail.client'
+import { maskEmail } from '~/shared/helpers/email'
 import { callbackUrl, maskDigits, maskPhone, smsDigits, smsKindAllowed, smsParts } from './sms.rules'
 
 /**
@@ -16,6 +19,11 @@ export interface ISmsRoute {
   apiUrl?: string
 }
 
+export interface IMailRoute {
+  client: IMailClient
+  notifications: boolean
+}
+
 export class RoutingMessenger implements IMessenger {
   private readonly logger = new Logger('Messenger')
 
@@ -23,6 +31,7 @@ export class RoutingMessenger implements IMessenger {
     private readonly dev: LogMessenger,
     private readonly records: ISmsRecords,
     private readonly sms: ISmsRoute | null,
+    private readonly mail: IMailRoute | null = null,
   ) {}
 
   get smsProvider(): 'eskiz' | 'dev' | 'closed' {
@@ -31,11 +40,18 @@ export class RoutingMessenger implements IMessenger {
     return this.dev.available('sms') ? 'dev' : 'closed'
   }
 
+  get mailProvider(): 'smtp' | 'dev' | 'closed' {
+    if (this.mail) return 'smtp'
+
+    return this.dev.available('email') ? 'dev' : 'closed'
+  }
+
   available(channel: Channel): boolean {
-    return channel === 'sms' && this.sms ? true : this.dev.available(channel)
+    return Boolean(channel === 'sms' ? this.sms : this.mail) || this.dev.available(channel)
   }
 
   async send(message: IMessage): Promise<void> {
+    if (message.channel === 'email' && this.mail) return this.sendMail(message, this.mail)
     if (message.channel !== 'sms' || !this.sms) return this.dev.send(message)
 
     const kind = message.kind ?? ''
@@ -63,6 +79,28 @@ export class RoutingMessenger implements IMessenger {
       this.logger.warn(`sms ${kind} to ${maskPhone(digits)} failed: ${reason}`)
 
       throw new DeliveryError(reason, 'sms')
+    }
+  }
+  private async sendMail(message: IMessage, mail: IMailRoute): Promise<void> {
+    const kind = message.kind ?? ''
+    const to = maskEmail(message.to)
+
+    if (!mailKindAllowed(kind, mail.notifications)) {
+      this.logger.log(`email ${kind || 'message'} to ${to} skipped: notification emails are off`)
+      return
+    }
+
+    try {
+      const { id } = await mail.client.send({ to: message.to, subject: message.subject, text: message.text })
+
+      this.logger.log(`email ${kind} to ${to} accepted ${id}`)
+    }
+    catch (error) {
+      const reason = maskDigits(error instanceof Error ? error.message : String(error)).replaceAll(message.to, to).slice(0, 300)
+
+      this.logger.warn(`email ${kind} to ${to} failed: ${reason}`)
+
+      throw new DeliveryError(reason, 'email')
     }
   }
 }

@@ -10,6 +10,7 @@ import { MESSENGER } from '~/shared/messaging/messenger'
 import type { IMessenger } from '~/shared/messaging/messenger'
 import { messageText } from '~/shared/messaging/templates'
 import { smsNotificationsOn } from '~/shared/messaging/sms.rules'
+import { mailNotificationsOn } from '~/shared/messaging/mail/mail.config'
 import { siteUrl } from '~/modules/esim/esim.links'
 import { routeOf } from '~/modules/notifications/notification.rules'
 import { ConversationEntity, MessageEntity } from './message.entities'
@@ -492,7 +493,7 @@ export class MessagesService {
     const route = routeOf({
       email: client.email,
       phone: client.phoneVerifiedAt ? client.phoneNumber : null,
-      open: { email: this.messenger.available('email'), sms: this.messenger.available('sms') && smsNotificationsOn() },
+      open: { email: this.messenger.available('email') && mailNotificationsOn(), sms: this.messenger.available('sms') && smsNotificationsOn() },
     })
 
     if (!route) return

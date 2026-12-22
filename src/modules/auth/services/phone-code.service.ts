@@ -1,7 +1,7 @@
 import { randomInt } from 'node:crypto'
 import { BadRequestException, GoneException, HttpException, HttpStatus, Inject, Injectable, Logger, Optional, ServiceUnavailableException } from '@nestjs/common'
 import { VerificationRepository } from '~/modules/auth/repositories/verification.repository'
-import type { IPhoneCode, PhoneCodePurpose } from '~/modules/auth/repositories/verification.repository'
+import type { ICodeRoute, IPhoneCode, PhoneCodePurpose } from '~/modules/auth/repositories/verification.repository'
 import { DeliveryError, MESSENGER } from '~/shared/messaging/messenger'
 import type { IMessenger } from '~/shared/messaging/messenger'
 import { messageText, smsText } from '~/shared/messaging/templates'
@@ -31,6 +31,9 @@ import {
   sendWindow,
 } from '~/modules/auth/rules/phone-login.rules'
 import type { IPhoneTestMode, ISendWindow, SendRefusal } from '~/modules/auth/rules/phone-login.rules'
+import { smsFallback } from '~/modules/auth/rules/code-channel.rules'
+import type { CodeChannel, IFallback } from '~/modules/auth/rules/code-channel.rules'
+import { maskEmail } from '~/shared/helpers/email'
 import type { IPhoneCodeSent } from '~/modules/auth/contracts/auth'
 
 /**
@@ -69,6 +72,12 @@ export const smsFailed = (): ServiceUnavailableException => new ServiceUnavailab
   message: 'Не удалось отправить SMS. Попробуйте ещё раз чуть позже.',
 })
 
+export const mailFailed = (): ServiceUnavailableException => new ServiceUnavailableException({
+  statusCode: 503,
+  code: 'email_unavailable',
+  message: 'Не удалось отправить письмо. Попробуйте ещё раз чуть позже.',
+})
+
 const wrongCode = (left: number, retryAfter = 0): BadRequestException => new BadRequestException({
   statusCode: 400,
   code: 'invalid_code',
@@ -82,6 +91,41 @@ const wrongCode = (left: number, retryAfter = 0): BadRequestException => new Bad
 export interface IPhoneCodeOptions {
   params?: Record<string, string>
   target?: string
+}
+
+export interface IEmailCode {
+  purpose: PhoneCodePurpose
+  email: string
+  kind: MessageKind
+  locale: string
+  ip: string
+  userId: string
+  target: string
+  params?: Record<string, string>
+}
+
+export interface ISmsTrace {
+  purpose: PhoneCodePurpose
+  phone: string
+  kind: MessageKind
+  userId: string
+  target: string
+}
+
+export interface ICheckedCode {
+  id: string
+  channel: CodeChannel
+  address: string
+}
+
+interface IIssue {
+  purpose: PhoneCodePurpose
+  route: ICodeRoute
+  key: string
+  kind: MessageKind
+  locale: string
+  userId: string | null
+  params: Record<string, string>
 }
 
 @Injectable()
@@ -113,17 +157,58 @@ export class PhoneCodeService {
 
   async send(purpose: PhoneCodePurpose, phone: string, kind: MessageKind, locale: string, ip: string, userId: string | null = null, options: IPhoneCodeOptions = {}): Promise<IPhoneCodeSent> {
     this.assertOpen(phone)
+
+    return this.dispatch({
+      purpose,
+      route: { channel: 'sms', address: phone },
+      key: options.target ?? phone.slice(1),
+      kind,
+      locale,
+      userId,
+      params: options.params ?? {},
+    }, ip)
+  }
+
+  async sendByEmail(request: IEmailCode): Promise<IPhoneCodeSent> {
+    if (!this.emailOpen()) throw mailFailed()
+
+    const { purpose, email, kind, locale, userId, target, params } = request
+
+    return this.dispatch({ purpose, route: { channel: 'email', address: email }, key: target, kind, locale, userId, params: params ?? {} }, request.ip)
+  }
+
+  emailOpen(): boolean {
+    return this.messenger.available('email')
+  }
+
+  async fallback(trace: ISmsTrace): Promise<IFallback> {
+    const now = new Date()
+    const key = trace.phone.slice(1)
+    const latest = await this.codes.latestFor(trace.purpose, trace.target, trace.userId)
+
+    if (latest?.channel === 'email') return { sms: 'failed', ready: true, wait: 0 }
+
+    const since = latest ? latest.createdAt.getTime() - SEND_LOCK_MS : now.getTime() - CODE_TTL_MS
+    const test = this.isTestNumber(trace.phone)
+
+    return smsFallback({
+      open: test || this.messenger.available('sms'),
+      sentAt: latest?.createdAt ?? null,
+      status: test && latest ? 'delivered' : await this.records?.lastStatus(trace.kind, key, new Date(since)) ?? null,
+    }, now)
+  }
+
+  private async dispatch(job: IIssue, ip: string): Promise<IPhoneCodeSent> {
     await this.limitIp(`send:${ip}`, IP_SENDS)
 
-    const key = options.target ?? phone.slice(1)
-    const lock = `auth:phone-code:lock:${purpose}:${key}`
+    const lock = `auth:phone-code:lock:${job.purpose}:${job.key}`
 
     if (!await this.store.claim(lock, SEND_LOCK_MS)) {
       throw tooMany('too_many_requests', 'Код уже отправлен. Новый можно запросить через минуту.', RESEND_AFTER_MS / 1000, 'cooldown')
     }
 
     try {
-      return await this.issue(purpose, phone, key, kind, locale, userId, options.params ?? {})
+      return await this.issue(job)
     }
     finally {
       await this.store.release(lock)
@@ -132,9 +217,13 @@ export class PhoneCodeService {
 
   async check(purpose: PhoneCodePurpose, phone: string, code: string, ip: string, userId: string | null = null, target?: string): Promise<string> {
     this.assertOpen(phone)
+
+    return (await this.checkSent(purpose, target ?? phone.slice(1), code, ip, userId)).id
+  }
+
+  async checkSent(purpose: PhoneCodePurpose, key: string, code: string, ip: string, userId: string | null = null): Promise<ICheckedCode> {
     await this.limitIp(`verify:${ip}`, IP_VERIFIES)
 
-    const key = target ?? phone.slice(1)
     const now = new Date()
     const stored = await this.codes.latestFor(purpose, key, userId)
     const state = codeState(stored, now)
@@ -148,7 +237,7 @@ export class PhoneCodeService {
     if (attempts === null) throw codeState(await this.codes.latestFor(purpose, key, userId), now) === 'exhausted' ? exhausted(lockLeft(stored, now)) : expired()
     if (!codeMatches(code, stored.codeHash)) throw wrongCode(attemptsLeft(attempts), lockLeft(stored, now))
 
-    return stored.id
+    return { id: stored.id, channel: stored.channel, address: stored.address }
   }
 
   async consume(id: string): Promise<void> {
@@ -163,41 +252,44 @@ export class PhoneCodeService {
     return this.isTestNumber(phone) ? 'test' : 'sms'
   }
 
-  private async issue(purpose: PhoneCodePurpose, phone: string, key: string, kind: MessageKind, locale: string, userId: string | null, params: Record<string, string>): Promise<IPhoneCodeSent> {
+  private async issue({ purpose, route, key, kind, locale, userId, params }: IIssue): Promise<IPhoneCodeSent> {
     const now = new Date()
     const latest = await this.codes.latestFor(purpose, key, userId)
     const window = sendWindow(await this.codes.sendsFor(purpose, key, new Date(now.getTime() - DAY_MS)), now, {
       lockedSince: latest && latest.attempts >= MAX_ATTEMPTS ? latest.createdAt : null,
-      lastUndelivered: await this.undelivered(kind, phone.slice(1), latest),
+      lastUndelivered: route.channel === 'email' ? latest?.channel === 'sms' : await this.undelivered(kind, route.address.slice(1), latest),
     })
 
     if (!window.allowed) throw refused(window)
 
-    const test = this.isTestNumber(phone)
+    const test = route.channel === 'sms' && this.isTestNumber(route.address)
     const code = test && this.testMode ? this.testMode.code : String(randomInt(0, 10 ** CODE_LENGTH)).padStart(CODE_LENGTH, '0')
 
-    if (test) {
-      this.logger.log(`phone test mode: ${purpose} code stored for ${maskPhone(phone.slice(1))}, no SMS sent`)
-    }
-    else {
-      try {
-        const values = { ...params, code }
+    if (test) this.logger.log(`phone test mode: ${purpose} code stored for ${maskPhone(route.address.slice(1))}, no SMS sent`)
+    else await this.deliver(route, kind, locale, { ...params, code })
 
-        await this.messenger.send({ channel: 'sms', to: phone, kind, subject: messageText(kind, locale, values).subject, text: smsText(kind, locale, values) })
-      }
-      catch (error) {
-        if (error instanceof DeliveryError) throw smsFailed()
-        throw error
-      }
-    }
-
-    await this.codes.issueFor(purpose, key, code, new Date(now.getTime() + CODE_TTL_MS), userId)
+    await this.codes.issueFor(purpose, key, code, new Date(now.getTime() + CODE_TTL_MS), userId, route)
 
     return { sent: true, resend_in: RESEND_AFTER_MS / 1000, expires_in: CODE_TTL_MS / 1000, length: CODE_LENGTH }
   }
 
+  private async deliver(route: ICodeRoute, kind: MessageKind, locale: string, values: Record<string, string>): Promise<void> {
+    const { subject, text } = messageText(kind, locale, values)
+
+    try {
+      await this.messenger.send({ channel: route.channel, to: route.address, kind, subject, text: route.channel === 'sms' ? smsText(kind, locale, values) : text })
+    }
+    catch (error) {
+      if (!(error instanceof DeliveryError)) throw error
+      if (route.channel === 'email') throw mailFailed()
+      throw smsFailed()
+    }
+
+    if (route.channel === 'email') this.logger.log(`email ${kind} code sent to ${maskEmail(route.address)}`)
+  }
+
   private async undelivered(kind: MessageKind, key: string, latest: IPhoneCode | null): Promise<boolean> {
-    if (!this.records || !latest) return false
+    if (!this.records || !latest || latest.channel !== 'sms') return false
 
     const status = await this.records.lastStatus(kind, key, new Date(latest.createdAt.getTime() - SEND_LOCK_MS))
     const failed = status !== null && UNDELIVERED.includes(status)

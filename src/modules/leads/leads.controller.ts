@@ -1,28 +1,31 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, UseGuards } from '@nestjs/common'
-import { AuthGuard } from '~/modules/auth/guards/auth.guard'
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common'
+import { AuthGuard, clientIp, requestContext } from '~/modules/auth/guards/auth.guard'
 import { OptionalAuthGuard } from '~/modules/auth/guards/optional-auth.guard'
 import { RolesGuard } from '~/modules/auth/guards/roles.guard'
 import { Can, CurrentUser } from '~/modules/auth/decorators'
 import type { IAccessTokenClaims } from '~/modules/auth/contracts/auth'
 import { LEAD_STATUSES, LeadSource } from './lead.entity'
 import { LeadsService } from './leads.service'
-import { customerIdOf, viewerOf } from './lead.access'
+import { viewerOf } from './lead.access'
 import type { ILeadInput, ILeadPatch } from './leads.service'
 import { pageRequest } from '~/shared/helpers/pagination'
 import { LeadSearchService } from './ai/lead-search.service'
+import { SiteRequestService } from './site-request.service'
+import type { ISiteRequestInput } from './site-request.service'
+import type { Request } from 'express'
 
 /**
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
  */
 @Controller('leads')
 export class LeadsController {
-  constructor(private readonly leads: LeadsService) {}
+  constructor(private readonly requests: SiteRequestService) {}
 
   @Post()
   @HttpCode(201)
   @UseGuards(OptionalAuthGuard)
-  submit(@Body() body: ILeadInput, @CurrentUser() claims?: IAccessTokenClaims) {
-    return this.leads.submit(body, LeadSource.Site, customerIdOf(claims), null, Boolean(claims))
+  submit(@Body() body: ISiteRequestInput, @Req() request: Request, @CurrentUser() claims?: IAccessTokenClaims) {
+    return this.requests.submit(body, { claims, context: requestContext(request), ip: clientIp(request) })
   }
 }
 

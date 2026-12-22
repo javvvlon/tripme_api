@@ -125,6 +125,9 @@ export class SigningEventEntity {
   @Column({ type: 'text' })
   channel!: string
 
+  @Column({ type: 'text', default: '' })
+  email!: string
+
   @Column({ name: 'otp_session_id', type: 'uuid', nullable: true })
   otpSessionId!: string | null
 

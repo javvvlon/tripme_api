@@ -1,5 +1,7 @@
 import { createHash, createHmac } from 'node:crypto'
 import { UserRole } from '~/modules/auth/contracts/auth'
+import { readPhone } from '~/modules/auth/rules/phone-login.rules'
+import { phoneKey } from '~/shared/helpers/phone'
 
 /**
  * @author Javlon Khalimjonov
@@ -217,4 +219,27 @@ export function onlineSigningLive(env: NodeJS.ProcessEnv = process.env): boolean
 
 export function paperContractAllowed(role: string, env: NodeJS.ProcessEnv = process.env): boolean {
   return role === UserRole.Admin || !onlineSigningLive(env)
+}
+
+export interface ISigner {
+  phoneNumber: string
+  phoneVerifiedAt: Date | null
+  email: string | null
+  emailAddedAt: Date | null
+}
+
+export interface ICodeWays {
+  phone: string
+  sms: boolean
+  email: string
+}
+
+export function codeWays(signer: ISigner, sentAt: Date, emailOpen: boolean): ICodeWays {
+  const reading = readPhone(signer.phoneNumber)
+  const abroad = 'problem' in reading && reading.problem === 'phone_not_uz'
+  const phone = 'phone' in reading ? reading.phone : abroad ? `+${phoneKey(signer.phoneNumber)}` : ''
+  const sms = 'phone' in reading && Boolean(signer.phoneVerifiedAt)
+  const known = !signer.emailAddedAt || signer.emailAddedAt <= sentAt
+
+  return { phone, sms, email: (sms || abroad) && known && emailOpen ? signer.email ?? '' : '' }
 }

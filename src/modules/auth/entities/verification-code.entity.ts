@@ -32,6 +32,12 @@ export class VerificationCodeEntity {
   @Column({ type: 'text', default: '' })
   target!: string
 
+  @Column({ type: 'text', default: 'sms' })
+  channel!: string
+
+  @Column({ type: 'text', default: '' })
+  address!: string
+
   @Column({ type: 'integer', default: 0 })
   attempts!: number
 

@@ -10,6 +10,7 @@ import { SearchModule } from '~/modules/search/search.module'
 import { ReferencesModule } from '~/modules/references/references.module'
 import { GeminiClient } from '~/shared/ai/gemini.client'
 import { LeadSearchService } from './ai/lead-search.service'
+import { SiteRequestService } from './site-request.service'
 
 /**
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
@@ -17,7 +18,7 @@ import { LeadSearchService } from './ai/lead-search.service'
 @Module({
   imports: [AuthModule, SearchModule, ReferencesModule, TypeOrmModule.forFeature([LeadEntity, LeadEventEntity, UserEntity])],
   controllers: [LeadsController, LeadsAdminController],
-  providers: [LeadsService, LeadSearchService, GeminiClient],
-  exports: [LeadsService],
+  providers: [LeadsService, SiteRequestService, LeadSearchService, GeminiClient],
+  exports: [LeadsService, SiteRequestService],
 })
 export class LeadsModule {}

@@ -173,7 +173,7 @@ export class AuthService {
       ...(firstName !== undefined ? { firstName } : {}),
       ...(lastName !== undefined ? { lastName } : {}),
       ...(phoneNumber !== undefined ? { phoneNumber } : {}),
-      ...(email !== undefined ? { email } : {}),
+      ...(email !== undefined ? { email, emailAddedAt: new Date() } : {}),
       ...(phoneChanged ? { phoneVerifiedAt: null } : {}),
     })
 

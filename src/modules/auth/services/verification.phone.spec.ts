@@ -58,7 +58,7 @@ class Codes {
   async issueFor(purpose: PhoneCodePurpose, target: string, code: string, expiresAt: Date, userId: string | null = null): Promise<void> {
     for (const row of this.rows) if (row.purpose === purpose && row.target === target && !row.consumedAt) row.consumedAt = new Date()
 
-    this.rows.push({ id: `c${this.rows.length + 1}`, purpose, target, userId, codeHash: hashCode(code), expiresAt, consumedAt: null, attempts: 0, createdAt: new Date() })
+    this.rows.push({ id: `c${this.rows.length + 1}`, purpose, target, userId, codeHash: hashCode(code), expiresAt, consumedAt: null, attempts: 0, createdAt: new Date(), channel: 'sms', address: target })
   }
 
   async sendsFor(purpose: PhoneCodePurpose, target: string, since: Date): Promise<Date[]> {

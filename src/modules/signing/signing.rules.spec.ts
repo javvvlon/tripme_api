@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { UserRole } from '~/modules/auth/contracts/auth'
 import {
-  codeHmac, consentsGiven, groupSums, paperContractAllowed, readinessOf, signingSecret, snapshotChanges, snapshotHash, tashkentStamp, tripEnd,
+  codeHmac, codeWays, consentsGiven, groupSums, paperContractAllowed, readinessOf, signingSecret, snapshotChanges, snapshotHash, tashkentStamp, tripEnd,
 } from './signing.rules'
 import type { IReadinessInput, ISigningSnapshot } from './signing.rules'
 import { travellerFields } from './signing.service'
@@ -168,5 +168,31 @@ describe('signing details', () => {
       passport_expires_at: '2031-05-14',
       source_traveller_id: null,
     })
+  })
+})
+
+describe('how the signing code can reach the client', () => {
+  const sentAt = new Date('2026-12-22T10:00:00Z')
+  const signer = { phoneNumber: '+998 90 123 45 47', phoneVerifiedAt: sentAt, email: 'timur@example.com', emailAddedAt: null }
+
+  it('uses SMS for a confirmed +998 number, with the email on the account behind it', () => {
+    expect(codeWays(signer, sentAt, true)).toEqual({ phone: '+998901234547', sms: true, email: 'timur@example.com' })
+    expect(codeWays({ ...signer, email: null }, sentAt, true)).toMatchObject({ sms: true, email: '' })
+    expect(codeWays(signer, sentAt, false)).toMatchObject({ sms: true, email: '' })
+  })
+
+  it('uses email alone for a foreign number', () => {
+    expect(codeWays({ ...signer, phoneNumber: '+7 701 123-45-67', phoneVerifiedAt: null }, sentAt, true)).toEqual({ phone: '+77011234567', sms: false, email: 'timur@example.com' })
+  })
+
+  it('leaves no way until a +998 number is confirmed or a number is there', () => {
+    expect(codeWays({ ...signer, phoneVerifiedAt: null }, sentAt, true)).toEqual({ phone: '+998901234547', sms: false, email: '' })
+    expect(codeWays({ ...signer, phoneNumber: '' }, sentAt, true)).toEqual({ phone: '', sms: false, email: '' })
+    expect(codeWays({ ...signer, phoneNumber: '+99890123454' }, sentAt, true)).toEqual({ phone: '', sms: false, email: '' })
+  })
+
+  it('does not trust an email added after the order was sent for signing', () => {
+    expect(codeWays({ ...signer, emailAddedAt: new Date(sentAt.getTime() + 1000) }, sentAt, true).email).toBe('')
+    expect(codeWays({ ...signer, emailAddedAt: new Date(sentAt.getTime() - 1000) }, sentAt, true).email).toBe('timur@example.com')
   })
 })

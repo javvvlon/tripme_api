@@ -7,7 +7,7 @@ import { UserRole } from '~/modules/auth/contracts/auth'
 import type { IAccessTokenClaims } from '~/modules/auth/contracts/auth'
 import { viewerOf } from '~/modules/leads/lead.access'
 import { SigningService } from './signing.service'
-import type { ISignInput } from './signing.service'
+import type { ICodeInput, ISignInput } from './signing.service'
 
 /**
  * @author Javlon Khalimjonov
@@ -71,8 +71,13 @@ export class ClientSigningController {
 
   @Post('code')
   @HttpCode(201)
-  code(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() claims: IAccessTokenClaims, @Body() body: { signature_id?: unknown, locale?: unknown }, @Req() request: Request) {
-    return this.signing.requestCode(claims.sub, id, body?.signature_id, localeOf(body?.locale), clientIp(request))
+  code(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() claims: IAccessTokenClaims, @Body() body: ICodeInput & { locale?: unknown }, @Req() request: Request) {
+    return this.signing.requestCode(claims.sub, id, body ?? {}, localeOf(body?.locale), clientIp(request))
+  }
+
+  @Get('code')
+  codeStatus(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() claims: IAccessTokenClaims, @Query('signature_id') signatureId?: string) {
+    return this.signing.codeStatus(claims.sub, id, signatureId)
   }
 
   @Post()

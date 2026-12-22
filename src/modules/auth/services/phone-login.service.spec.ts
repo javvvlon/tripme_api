@@ -33,7 +33,7 @@ class Codes {
   async issueFor(purpose: PhoneCodePurpose, target: string, code: string, expiresAt: Date): Promise<void> {
     for (const row of this.rows) if (row.purpose === purpose && row.target === target && !row.consumedAt) row.consumedAt = new Date()
 
-    this.rows.push({ id: `c${this.rows.length + 1}`, purpose, target, codeHash: hashCode(code), expiresAt, consumedAt: null, attempts: 0, createdAt: new Date() })
+    this.rows.push({ id: `c${this.rows.length + 1}`, purpose, target, codeHash: hashCode(code), expiresAt, consumedAt: null, attempts: 0, createdAt: new Date(), channel: 'sms', address: target })
   }
 
   async sendsFor(purpose: PhoneCodePurpose, target: string, since: Date): Promise<Date[]> {
@@ -70,6 +70,17 @@ class Codes {
 class Users {
   people: IPerson[] = []
   confirmed: string[] = []
+  consents: string[] = []
+
+  async updateProfile(id: string, changes: { firstName?: string }): Promise<void> {
+    const person = this.people.find(entry => entry.id === id)
+
+    if (person && changes.firstName !== undefined) person.firstName = changes.firstName
+  }
+
+  async recordConsent(id: string): Promise<void> {
+    this.consents.push(id)
+  }
 
   async findByPhoneKey(): Promise<IPhoneMatch[]> {
     return this.people
@@ -406,6 +417,50 @@ describe('verifying a sign-in code', () => {
 
     if (first !== lastCode()) expect((await failure(verify(first, true))).status).toBe(400)
     expect((await verify(lastCode(), true)).is_new).toBe(true)
+  })
+})
+
+describe('confirming a guest who sends a request', () => {
+  const guest = (code: string) => service.verifyGuest({ phone: PHONE, code, consent: true, firstName: 'Азиза', lastName: 'Каримова' }, {}, '10.0.0.1')
+
+  it('creates the client with the name from the form, records consent and signs them in', async () => {
+    await service.send(PHONE, 'ru', '10.0.0.1')
+
+    const { userId, tokens } = await guest(lastCode())
+
+    expect(userId).toBe('u1')
+    expect(tokens).toEqual({ access_token: 'access', refresh_token: 'refresh', is_new: true })
+    expect(users.people[0].firstName).toBe('Азиза')
+    expect(users.consents).toEqual(['u1'])
+    expect(linked).toEqual([['u1', PHONE.slice(1)]])
+  })
+
+  it('signs in the client who already has this number and keeps their own name', async () => {
+    users.people = [{ id: 'u9', role: UserRole.Client, phoneVerified: true, archived: false, createdAt: new Date(), firstName: 'Лола' }]
+    await service.send(PHONE, 'ru', '10.0.0.1')
+
+    const { userId, tokens } = await guest(lastCode())
+
+    expect(userId).toBe('u9')
+    expect(tokens.is_new).toBe(false)
+    expect(users.people[0].firstName).toBe('Лола')
+  })
+
+  it('refuses a staff number only after a correct code, and opens no session', async () => {
+    users.people = [{ id: 's1', role: UserRole.Agent, phoneVerified: true, archived: false, createdAt: new Date(), firstName: 'Бек' }]
+
+    await expect(service.send(PHONE, 'ru', '10.0.0.1')).resolves.toMatchObject({ length: 6 })
+
+    const wrong = lastCode() === '111111' ? '222222' : '111111'
+
+    expect((await failure(guest(wrong))).body.code).toBe('invalid_code')
+
+    const refused = await failure(guest(lastCode()))
+
+    expect(refused.status).toBe(403)
+    expect(refused.body.code).toBe('staff_phone')
+    expect(linked).toEqual([])
+    expect(users.consents).toEqual([])
   })
 })
 

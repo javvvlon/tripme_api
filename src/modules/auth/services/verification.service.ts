@@ -11,7 +11,7 @@ import { SessionRepository } from '~/modules/auth/repositories/session.repositor
 import { e164 } from '~/modules/auth/rules/phone-login.rules'
 import { PasswordService } from './password.service'
 import { TokenService } from './token.service'
-import { PhoneCodeService, smsFailed } from './phone-code.service'
+import { PhoneCodeService, mailFailed, smsFailed } from './phone-code.service'
 import type { IPhoneCodeSent, ITokenPair } from '~/modules/auth/contracts/auth'
 import type { IRequestContext } from './auth.service'
 
@@ -109,6 +109,11 @@ export class VerificationService {
     await this.notify('phone', userId, phone)
   }
 
+  async emailConfirmed(userId: string, email: string): Promise<void> {
+    await this.users.markVerified(userId)
+    await this.notify('email', userId, email)
+  }
+
   async sendReset(email: string, locale = 'ru'): Promise<void> {
     if (!this.messenger.available('email')) throw new ConflictException('Password reset is not available yet')
 
@@ -157,7 +162,7 @@ export class VerificationService {
       await this.messenger.send({ channel, to, kind, subject, text: channel === 'sms' ? smsText(kind, locale, { code }) : text })
     }
     catch (error) {
-      if (error instanceof DeliveryError) throw smsFailed()
+      if (error instanceof DeliveryError) throw channel === 'sms' ? smsFailed() : mailFailed()
       throw error
     }
   }

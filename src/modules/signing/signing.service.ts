@@ -7,6 +7,8 @@ import { InjectRepository } from '@nestjs/typeorm'
 import { DataSource, In, Repository } from 'typeorm'
 import { UserEntity } from '~/modules/auth/entities'
 import { PhoneCodeService } from '~/modules/auth/services/phone-code.service'
+import { VerificationService } from '~/modules/auth/services/verification.service'
+import type { SmsState } from '~/modules/auth/rules/code-channel.rules'
 import type { IPhoneCodeSent } from '~/modules/auth/contracts/auth'
 import { LeadEntity } from '~/modules/leads/lead.entity'
 import type { IViewer } from '~/modules/leads/lead.access'
@@ -23,14 +25,15 @@ import { PostsService, LEGAL_SLUG_PREFIX } from '~/modules/posts/posts.service'
 import { maskPhone } from '~/modules/messages/message.rules'
 import { findSupplierMention, operatorTermsOf, withoutSupplier } from '~/shared/helpers/brand'
 import { phoneKey } from '~/shared/helpers/phone'
+import { maskEmail } from '~/shared/helpers/email'
 import { ORDER_PREFIX, reference } from '~/shared/helpers/reference'
 import { LegalVersionEntity, OrderSignatureEntity, OrderTravellerEntity, SigningEventEntity } from './signing.entities'
 import { buildAcceptanceSheet, SHEET_TITLE } from './signing.pdf'
 import {
   MAX_TERMS_LENGTH, OPEN_STATUSES, SignatureStatus,
-  codeHmac, consentsGiven, groupSums, onlineSigningLive, paperContractAllowed, readinessOf, signingSecret, snapshotChanges, snapshotHash, textHash,
+  codeHmac, codeWays, consentsGiven, groupSums, onlineSigningLive, paperContractAllowed, readinessOf, signingSecret, snapshotChanges, snapshotHash, textHash,
 } from './signing.rules'
-import type { IReadinessIssue, ISigningSnapshot, ISnapshotTraveller, LegalDoc, SnapshotChange } from './signing.rules'
+import type { ICodeWays, IReadinessIssue, ISigningSnapshot, ISnapshotTraveller, LegalDoc, SnapshotChange } from './signing.rules'
 
 /**
  * @author Javlon Khalimjonov
@@ -69,7 +72,7 @@ export interface ISignaturePayload {
   deposit_uzs: number | null
   document_id: string | null
   changes: SnapshotChange[]
-  signer: { phone: string, channel: string, ip: string } | null
+  signer: { phone: string, email: string, channel: string, ip: string } | null
 }
 
 export interface IStaffSigning {
@@ -103,9 +106,22 @@ export interface IClientSigning {
     changes: SnapshotChange[]
     previous: ISigningSnapshot | null
   } | null
-  signed: { at: string, document_id: string | null } | null
+  signed: { at: string, document_id: string | null, email: string } | null
   legal: { offer: ILegalPayload | null, privacy: ILegalPayload | null }
   phone: string
+  code: { channel: 'sms' | 'email' | 'none', email: string }
+}
+
+export interface ICodeInput {
+  signature_id?: unknown
+  channel?: unknown
+}
+
+export interface ICodeStatus {
+  sms: SmsState
+  email: string
+  email_ready: boolean
+  email_in: number | null
 }
 
 export interface ISignInput {
@@ -139,6 +155,19 @@ const notFound = (): NotFoundException => new NotFoundException('Order not found
 
 const changed = (): ConflictException =>
   new ConflictException({ statusCode: 409, code: 'order_changed', message: 'Заказ изменился. Проверьте новую версию' })
+
+const noPhone = (): ConflictException =>
+  new ConflictException({ statusCode: 409, code: 'no_phone', message: 'В аккаунте нет подтверждённого номера телефона' })
+
+const noEmail = (): ConflictException =>
+  new ConflictException({ statusCode: 409, code: 'no_email', message: 'Код на email сейчас недоступен. Напишите менеджеру' })
+
+const emailEarly = (wait: number | null): ConflictException => new ConflictException({
+  statusCode: 409,
+  code: 'email_not_ready',
+  message: 'SMS ещё в пути. Код на email можно запросить, если SMS не придёт за 30 секунд',
+  ...(wait ? { retry_after: wait } : {}),
+})
 
 const notPending = (): ConflictException =>
   new ConflictException({ statusCode: 409, code: 'not_pending', message: 'Этот заказ сейчас не ждёт подписи' })
@@ -191,6 +220,7 @@ export class SigningService implements OnModuleInit {
     private readonly orders: OrdersService,
     private readonly documents: DocumentsService,
     private readonly phoneCodes: PhoneCodeService,
+    private readonly verification: VerificationService,
     private readonly posts: PostsService,
     @InjectRepository(OrderEntity) private readonly orderRows: Repository<OrderEntity>,
     @InjectRepository(LeadEntity) private readonly leads: Repository<LeadEntity>,
@@ -373,10 +403,11 @@ export class SigningService implements OnModuleInit {
     }
     const phone = maskPhone(user.phoneNumber)
 
-    if (!latest || latest.status === SignatureStatus.Withdrawn) return { state: 'none', signature: null, signed: null, legal, phone }
+    if (!latest || latest.status === SignatureStatus.Withdrawn) return { state: 'none', signature: null, signed: null, legal, phone, code: { channel: 'none', email: '' } }
 
     const state: ClientSigningState = latest.status === SignatureStatus.Sent ? 'sent' : latest.status === SignatureStatus.Signed ? 'signed' : 'changed'
     const before = previous && previous.status === SignatureStatus.Superseded ? previous.snapshot : null
+    const event = latest.status === SignatureStatus.Signed && latest.eventId ? await this.events.findOne({ where: { id: latest.eventId } }) : null
 
     return {
       state,
@@ -391,24 +422,51 @@ export class SigningService implements OnModuleInit {
         previous: before,
       },
       signed: latest.status === SignatureStatus.Signed && latest.signedAt
-        ? { at: latest.signedAt.toISOString(), document_id: latest.documentId }
+        ? { at: latest.signedAt.toISOString(), document_id: latest.documentId, email: maskEmail(event?.email ?? '') }
         : null,
       legal,
       phone,
+      code: this.codeRoute(this.waysOf(user, latest.sentAt)),
     }
   }
 
-  async requestCode(userId: string, orderId: string, signatureId: unknown, locale: string, ip: string): Promise<IPhoneCodeSent> {
+  async requestCode(userId: string, orderId: string, input: ICodeInput, locale: string, ip: string): Promise<IPhoneCodeSent> {
     const { user } = await this.owned(userId, orderId)
 
     await this.recheck(orderId)
 
-    const signature = await this.pending(orderId, signatureId)
+    const signature = await this.pending(orderId, input.signature_id)
+    const ways = this.waysOf(user, signature.sentAt)
+    const params = { ref: signature.snapshot.order.ref, amount: groupSums(Number(signature.totalUzs ?? 0)) }
 
-    return this.phoneCodes.send('sign', this.signerPhone(user), 'sign_code', locale, ip, userId, {
-      target: signature.id,
-      params: { ref: signature.snapshot.order.ref, amount: groupSums(Number(signature.totalUzs ?? 0)) },
-    })
+    if (input.channel !== 'email') {
+      if (!ways.sms) throw noPhone()
+
+      return this.phoneCodes.send('sign', ways.phone, 'sign_code', locale, ip, userId, { target: signature.id, params })
+    }
+
+    if (!ways.email) throw noEmail()
+
+    if (ways.sms) {
+      const fallback = await this.phoneCodes.fallback({ purpose: 'sign', phone: ways.phone, kind: 'sign_code', userId, target: signature.id })
+
+      if (!fallback.ready) throw emailEarly(fallback.wait)
+    }
+
+    return this.phoneCodes.sendByEmail({ purpose: 'sign', email: ways.email, kind: 'sign_code', locale, ip, userId, target: signature.id, params })
+  }
+
+  async codeStatus(userId: string, orderId: string, signatureId: unknown): Promise<ICodeStatus> {
+    const { user } = await this.owned(userId, orderId)
+    const signature = await this.pending(orderId, signatureId)
+    const ways = this.waysOf(user, signature.sentAt)
+    const email = maskEmail(ways.email)
+
+    if (!ways.sms) return { sms: 'closed', email, email_ready: Boolean(email), email_in: email ? 0 : null }
+
+    const { sms, ready, wait } = await this.phoneCodes.fallback({ purpose: 'sign', phone: ways.phone, kind: 'sign_code', userId, target: signature.id })
+
+    return { sms, email, email_ready: ready && Boolean(email), email_in: email ? wait : null }
   }
 
   async sign(userId: string, orderId: string, input: ISignInput, ip: string, userAgent: string, locale: string): Promise<IClientSigning> {
@@ -435,8 +493,15 @@ export class SigningService implements OnModuleInit {
       throw new ConflictException({ statusCode: 409, code: 'legal_changed', message: 'Текст договора обновился. Проверьте его ещё раз' })
     }
 
-    const phone = this.signerPhone(user)
-    const codeId = await this.phoneCodes.check('sign', phone, typeof input.code === 'string' ? input.code.trim() : '', ip, userId, signature.id)
+    const ways = this.waysOf(user, signature.sentAt)
+
+    if (!ways.sms && !ways.email) throw noPhone()
+
+    const checked = await this.phoneCodes.checkSent('sign', signature.id, typeof input.code === 'string' ? input.code.trim() : '', ip, userId)
+    const codeId = checked.id
+    const byEmail = checked.channel === 'email'
+    const phone = byEmail ? ways.phone : checked.address || ways.phone
+    const email = byEmail ? checked.address : ''
     const fresh = await this.context(orderId)
 
     if (snapshotHash(fresh.snapshot) !== signature.snapshotHash) {
@@ -446,7 +511,7 @@ export class SigningService implements OnModuleInit {
 
     const eventId = randomUUID()
     const signedAt = new Date()
-    const channel = this.phoneCodes.channelFor(phone)
+    const channel = byEmail ? 'email' : this.phoneCodes.channelFor(phone)
     const totalUzs = numberOf(signature.totalUzs)
     const name = `${SHEET_TITLE} ${signature.snapshot.order.ref}.pdf`
     const pdf = await buildAcceptanceSheet({
@@ -456,6 +521,7 @@ export class SigningService implements OnModuleInit {
       depositUzs: numberOf(signature.depositUzs),
       signedAt,
       phone,
+      email,
       channel,
       otpSessionId: codeId,
       eventId,
@@ -489,6 +555,7 @@ export class SigningService implements OnModuleInit {
         version: signature.version,
         userId,
         phone,
+        email,
         channel,
         otpSessionId: codeId,
         codeHmac: codeHmac(signingSecret(), signature.id, String(input.code).trim()),
@@ -515,6 +582,11 @@ export class SigningService implements OnModuleInit {
     })
 
     await this.phoneCodes.consume(codeId).catch(() => undefined)
+
+    if (byEmail && user.email === email && !user.isVerified) {
+      await this.verification.emailConfirmed(userId, email).catch(error => this.logger.warn(`email of ${userId} not marked confirmed: ${(error as Error).message}`))
+    }
+
     await this.orders.advance(orderId, null).catch(error => this.logger.warn(`advance after signing ${orderId}: ${(error as Error).message}`))
 
     this.logger.log(`order ${signature.snapshot.order.ref} v${signature.version} signed, document ${documentId}`)
@@ -653,14 +725,12 @@ export class SigningService implements OnModuleInit {
     return latest
   }
 
-  private signerPhone(user: UserEntity): string {
-    const key = phoneKey(user.phoneNumber)
+  private waysOf(user: UserEntity, sentAt: Date): ICodeWays {
+    return codeWays(user, sentAt, this.phoneCodes.emailOpen())
+  }
 
-    if (!key || !user.phoneVerifiedAt) {
-      throw new ConflictException({ statusCode: 409, code: 'no_phone', message: 'В аккаунте нет подтверждённого номера телефона' })
-    }
-
-    return `+${key}`
+  private codeRoute(ways: ICodeWays): IClientSigning['code'] {
+    return { channel: ways.sms ? 'sms' : ways.email ? 'email' : 'none', email: maskEmail(ways.email) }
   }
 
   private async legalVersion(doc: LegalDoc, locale: string): Promise<LegalVersionEntity | null> {
@@ -700,7 +770,7 @@ export class SigningService implements OnModuleInit {
       deposit_uzs: numberOf(row.depositUzs),
       document_id: row.documentId,
       changes: previous ? snapshotChanges(previous.snapshot, row.snapshot) : [],
-      signer: event ? { phone: maskPhone(event.phone), channel: event.channel, ip: event.ip } : null,
+      signer: event ? { phone: maskPhone(event.phone), email: maskEmail(event.email), channel: event.channel, ip: event.ip } : null,
     }
   }
 }

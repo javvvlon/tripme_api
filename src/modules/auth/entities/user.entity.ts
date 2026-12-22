@@ -15,6 +15,9 @@ export class UserEntity {
   @Column({ type: 'text', nullable: true })
   email!: string | null
 
+  @Column({ name: 'email_added_at', type: 'timestamptz', nullable: true })
+  emailAddedAt!: Date | null
+
   @Column({ name: 'password_hash', type: 'text', nullable: true, select: false })
   passwordHash!: string | null
 

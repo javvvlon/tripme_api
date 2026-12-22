@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm'
 import { DataSource, IsNull, MoreThan, Repository } from 'typeorm'
 import { VerificationCodeEntity } from '~/modules/auth/entities'
 import { MAX_ATTEMPTS, hashCode } from '~/modules/auth/rules/phone-login.rules'
+import type { CodeChannel } from '~/modules/auth/rules/code-channel.rules'
 
 export type CodePurpose = 'email' | 'phone' | 'reset' | 'login' | 'delete_account' | 'sign'
 
@@ -15,6 +16,13 @@ export interface IPhoneCode {
   consumedAt: Date | null
   attempts: number
   createdAt: Date
+  channel: CodeChannel
+  address: string
+}
+
+export interface ICodeRoute {
+  channel: CodeChannel
+  address: string
 }
 
 /**
@@ -43,6 +51,8 @@ export class VerificationRepository {
         expiresAt,
         purpose,
         target,
+        channel: 'email',
+        address: target,
       }))
     })
   }
@@ -67,7 +77,7 @@ export class VerificationRepository {
     return this.codes.countBy({ userId, purpose, createdAt: MoreThan(since) })
   }
 
-  async issueFor(purpose: PhoneCodePurpose, target: string, code: string, expiresAt: Date, userId: string | null = null): Promise<void> {
+  async issueFor(purpose: PhoneCodePurpose, target: string, code: string, expiresAt: Date, userId: string | null, route: ICodeRoute): Promise<void> {
     await this.dataSource.transaction(async (manager) => {
       const codes = manager.getRepository(VerificationCodeEntity)
 
@@ -78,6 +88,8 @@ export class VerificationRepository {
         expiresAt,
         purpose,
         target,
+        channel: route.channel,
+        address: route.address,
       }))
     })
   }
@@ -95,11 +107,20 @@ export class VerificationRepository {
     const row = await this.codes.findOne({
       where: { purpose, target, ...(userId ? { userId } : {}) },
       order: { createdAt: 'DESC' },
-      select: { id: true, codeHash: true, expiresAt: true, consumedAt: true, attempts: true, createdAt: true },
+      select: { id: true, codeHash: true, expiresAt: true, consumedAt: true, attempts: true, createdAt: true, channel: true, address: true },
     })
 
     return row
-      ? { id: row.id, codeHash: row.codeHash, expiresAt: row.expiresAt, consumedAt: row.consumedAt, attempts: row.attempts, createdAt: row.createdAt }
+      ? {
+          id: row.id,
+          codeHash: row.codeHash,
+          expiresAt: row.expiresAt,
+          consumedAt: row.consumedAt,
+          attempts: row.attempts,
+          createdAt: row.createdAt,
+          channel: row.channel === 'email' ? 'email' : 'sms',
+          address: row.address,
+        }
       : null
   }
 

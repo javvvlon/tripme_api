@@ -3,6 +3,7 @@ import type { CanActivate, ExecutionContext } from '@nestjs/common'
 import { TokenService } from '~/modules/auth/services/token.service'
 import { UserRepository } from '~/modules/auth/repositories/user.repository'
 import type { IAccessTokenClaims } from '~/modules/auth/contracts/auth'
+import type { IRequestContext } from '~/modules/auth/services/auth.service'
 import type { Request } from 'express'
 
 /**
@@ -13,6 +14,13 @@ export function clientIp(request: Request): string {
   const chain = (Array.isArray(forwarded) ? forwarded.join(',') : forwarded ?? '').split(',').map(part => part.trim()).filter(Boolean)
 
   return chain.at(-1) || request.ip || 'unknown'
+}
+
+export function requestContext(request: Request): IRequestContext {
+  return {
+    userAgent: request.headers['user-agent']?.slice(0, 300),
+    ip: request.ip,
+  }
 }
 
 export function bearerToken(request: Request): string | null {

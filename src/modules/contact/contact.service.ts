@@ -1,5 +1,7 @@
 import { Injectable } from '@nestjs/common'
-import { LeadsService } from '~/modules/leads/leads.service'
+import { SiteRequestService } from '~/modules/leads/site-request.service'
+import type { ISender } from '~/modules/leads/site-request.service'
+import type { IPhoneLoginTokens } from '~/modules/auth/contracts/auth'
 
 export interface IContactInput {
   first_name?: string
@@ -10,6 +12,7 @@ export interface IContactInput {
   consent?: boolean
   topic?: string
   category?: string
+  code?: unknown
 }
 
 export const CONTACT_TOPICS: Record<string, string> = { beta: 'beta' }
@@ -33,10 +36,10 @@ export function commentOf(input: IContactInput): string | undefined {
  */
 @Injectable()
 export class ContactService {
-  constructor(private readonly leads: LeadsService) {}
+  constructor(private readonly requests: SiteRequestService) {}
 
-  async submit(input: IContactInput, userId: string | null = null, signedIn = Boolean(userId)): Promise<{ received: boolean }> {
-    await this.leads.submit({
+  async submit(input: IContactInput, sender: ISender): Promise<{ received: boolean, session?: IPhoneLoginTokens }> {
+    const { session } = await this.requests.submit({
       first_name: input.first_name,
       last_name: input.last_name,
       phone: input.phone,
@@ -44,8 +47,9 @@ export class ContactService {
       locale: input.locale,
       channel: CONTACT_TOPICS[String(input.topic ?? '')] ?? 'contact',
       consent: input.consent,
-    }, undefined, userId, null, signedIn)
+      code: input.code,
+    }, sender)
 
-    return { received: true }
+    return { received: true, ...(session ? { session } : {}) }
   }
 }
