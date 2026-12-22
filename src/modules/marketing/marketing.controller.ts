@@ -1,5 +1,4 @@
 import { Body, Controller, Delete, Get, Headers, HttpCode, Param, Patch, Post, Put, Query, UnauthorizedException, UploadedFiles, UseGuards, UseInterceptors } from '@nestjs/common'
-import { FileFieldsInterceptor } from '@nestjs/platform-express'
 import { AuthGuard } from '~/modules/auth/guards/auth.guard'
 import { RolesGuard } from '~/modules/auth/guards/roles.guard'
 import { Can, CurrentUser } from '~/modules/auth/decorators'
@@ -12,6 +11,7 @@ import type { ITelegramUpdate } from './intake/bot'
 import type { IPublishInput } from './marketing.service'
 import { MAX_VIDEO_BYTES } from './telegram.publisher'
 import type { IPublishFiles } from './telegram.publisher'
+import { UploadedFieldsInterceptor } from '~/shared/storage/upload.interceptor'
 
 /**
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
@@ -100,7 +100,7 @@ export class MarketingCmsController {
   @Post(':id/publish')
   @Can('marketing.edit')
   @HttpCode(200)
-  @UseInterceptors(FileFieldsInterceptor([{ name: 'image', maxCount: 1 }, { name: 'video', maxCount: 1 }], { limits: { fileSize: MAX_VIDEO_BYTES, files: 1 } }))
+  @UseInterceptors(UploadedFieldsInterceptor([{ name: 'image', maxCount: 1 }, { name: 'video', maxCount: 1 }], { fileSize: MAX_VIDEO_BYTES, files: 1 }))
   publish(
     @Param('id') id: string,
     @UploadedFiles() files: IPublishFiles | undefined,

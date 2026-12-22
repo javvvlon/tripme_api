@@ -1,5 +1,4 @@
 import { BadRequestException, Body, Controller, Get, HttpCode, Param, Patch, Post, Put, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common'
-import { FileInterceptor } from '@nestjs/platform-express'
 import { AuthGuard } from '~/modules/auth/guards/auth.guard'
 import { RolesGuard } from '~/modules/auth/guards/roles.guard'
 import { Can, CurrentUser } from '~/modules/auth/decorators'
@@ -7,6 +6,7 @@ import type { IAccessTokenClaims } from '~/modules/auth/contracts/auth'
 import { viewerOf } from '~/modules/leads/lead.access'
 import { MAX_ATTACHMENT_BYTES } from '~/modules/orders/documents/documents.service'
 import type { IUploadedFile } from '~/shared/storage/storage.service'
+import { UploadedFileInterceptor } from '~/shared/storage/upload.interceptor'
 import { FinanceService } from './finance.service'
 import type { IFiscalInput, IPaymentInput } from './finance.service'
 
@@ -27,7 +27,7 @@ export class FinanceController {
   @Post('orders/:id/payments')
   @Can('orders.edit')
   @HttpCode(201)
-  @UseInterceptors(FileInterceptor('receipt', { limits: { fileSize: MAX_ATTACHMENT_BYTES } }))
+  @UseInterceptors(UploadedFileInterceptor('receipt', MAX_ATTACHMENT_BYTES))
   record(
     @Param('id') id: string,
     @Body() body: IPaymentInput,

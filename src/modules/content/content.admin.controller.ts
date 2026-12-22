@@ -1,10 +1,10 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common'
 import { BadRequestException, NotFoundException } from '@nestjs/common'
-import { FileInterceptor } from '@nestjs/platform-express'
 import { StorageService } from '~/shared/storage/storage.service'
 import { MediaService } from '~/shared/storage/media.service'
 import { MAX_IMAGE_BYTES } from '~/shared/storage/storage.service'
 import type { IUploadedFile } from '~/shared/storage/storage.service'
+import { UploadedFileInterceptor } from '~/shared/storage/upload.interceptor'
 import { AuthGuard } from '~/modules/auth/guards/auth.guard'
 import { RolesGuard } from '~/modules/auth/guards/roles.guard'
 import { Can, CurrentUser } from '~/modules/auth/decorators'
@@ -82,7 +82,7 @@ export class ContentAdminController {
   }
 
   @Post('uploads')
-  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_IMAGE_BYTES } }))
+  @UseInterceptors(UploadedFileInterceptor('file', MAX_IMAGE_BYTES))
   async upload(@UploadedFile() file?: IUploadedFile) {
     if (!file) throw new BadRequestException('No file was sent')
 

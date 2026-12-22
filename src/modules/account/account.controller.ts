@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common'
-import { FileInterceptor } from '@nestjs/platform-express'
 import { MAX_ATTACHMENT_BYTES } from '~/modules/orders/documents/documents.service'
 import type { IUploadedFile } from '~/shared/storage/storage.service'
+import { UploadedFileInterceptor } from '~/shared/storage/upload.interceptor'
 import { AuthGuard } from '~/modules/auth/guards/auth.guard'
 import { RolesGuard } from '~/modules/auth/guards/roles.guard'
 import { Can, CurrentUser, Roles } from '~/modules/auth/decorators'
@@ -39,7 +39,7 @@ export class AccountController {
 
   @Post('orders/:id/documents')
   @HttpCode(201)
-  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_ATTACHMENT_BYTES } }))
+  @UseInterceptors(UploadedFileInterceptor('file', MAX_ATTACHMENT_BYTES))
   upload(@CurrentUser() claims: IAccessTokenClaims, @Param('id') id: string, @UploadedFile() file?: IUploadedFile) {
     if (!file) throw new BadRequestException('No file was sent')
 

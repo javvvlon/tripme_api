@@ -1,5 +1,4 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common'
-import { FileInterceptor } from '@nestjs/platform-express'
 import { AuthGuard } from '~/modules/auth/guards/auth.guard'
 import { RolesGuard } from '~/modules/auth/guards/roles.guard'
 import { Can, CurrentUser } from '~/modules/auth/decorators'
@@ -7,6 +6,7 @@ import { can } from '~/modules/auth/rules/access.rules'
 import type { IAccessTokenClaims } from '~/modules/auth/contracts/auth'
 import { MAX_IMAGE_BYTES } from '~/shared/storage/storage.service'
 import type { IUploadedFile } from '~/shared/storage/storage.service'
+import { UploadedFileInterceptor } from '~/shared/storage/upload.interceptor'
 import { AMENITIES, BEACH_LINES, BEACH_TYPES, HOTEL_KINDS, MAX_PHOTOS, MAX_TOP_AMENITIES, MIN_PHOTOS_TO_PUBLISH, PHOTO_CATEGORIES, SUITS_FOR } from './hotel.contracts'
 import { COMPLETENESS_CHECKS, PUBLISH_CHECKS } from './hotel.rules'
 import { COUNTRY_LABELS } from '~/modules/suppliers/dictionary/dictionary.seed'
@@ -115,7 +115,7 @@ export class HotelsAdminController {
 
   @Post('import/preview')
   @HttpCode(200)
-  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_IMPORT_BYTES } }))
+  @UseInterceptors(UploadedFileInterceptor('file', MAX_IMPORT_BYTES))
   importPreview(@UploadedFile() file: IUploadedFile | undefined, @CurrentUser() user: IAccessTokenClaims) {
     return this.imports.preview(file?.buffer, user.sub)
   }
@@ -185,7 +185,7 @@ export class HotelsAdminController {
   }
 
   @Post(':id/upload')
-  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_IMAGE_BYTES } }))
+  @UseInterceptors(UploadedFileInterceptor('file', MAX_IMAGE_BYTES))
   upload(@Param('id', ParseUUIDPipe) id: string, @UploadedFile() file?: IUploadedFile) {
     return this.hotels.upload(id, file)
   }

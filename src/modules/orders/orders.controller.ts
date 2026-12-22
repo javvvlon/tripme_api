@@ -3,7 +3,6 @@ import {
   Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query,
   UploadedFile, UseGuards, UseInterceptors,
 } from '@nestjs/common'
-import { FileInterceptor } from '@nestjs/platform-express'
 import { AuthGuard } from '~/modules/auth/guards/auth.guard'
 import { RolesGuard } from '~/modules/auth/guards/roles.guard'
 import { Can, CurrentUser } from '~/modules/auth/decorators'
@@ -14,6 +13,7 @@ import { DocumentAccessService } from './documents/document-access.service'
 import { DocumentsService, MAX_ATTACHMENT_BYTES } from './documents/documents.service'
 import { DocumentKind, GENERATED_KINDS } from './order-document.entity'
 import type { IUploadedFile } from '~/shared/storage/storage.service'
+import { UploadedFileInterceptor } from '~/shared/storage/upload.interceptor'
 import type { DocumentFlavour } from './documents/pdf.builder'
 import type { IOrderCreateInput, IOrderPatchInput } from './orders.service'
 import type { IOrderItemInput } from './items/item-rules'
@@ -69,7 +69,7 @@ export class OrdersController {
   @Post('orders/:id/attachments')
   @Can('orders.edit')
   @HttpCode(201)
-  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_ATTACHMENT_BYTES } }))
+  @UseInterceptors(UploadedFileInterceptor('file', MAX_ATTACHMENT_BYTES))
   async attach(
     @Param('id') id: string,
     @CurrentUser() claims: IAccessTokenClaims,
@@ -85,7 +85,7 @@ export class OrdersController {
   @Post('orders/:id/contract')
   @Can('orders.edit')
   @HttpCode(201)
-  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_ATTACHMENT_BYTES } }))
+  @UseInterceptors(UploadedFileInterceptor('file', MAX_ATTACHMENT_BYTES))
   async contract(
     @Param('id') id: string,
     @CurrentUser() claims: IAccessTokenClaims,
@@ -164,7 +164,7 @@ export class OrdersController {
   @Post('orders/:id/items/:itemId/issue')
   @Can('orders.edit')
   @HttpCode(201)
-  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_ATTACHMENT_BYTES } }))
+  @UseInterceptors(UploadedFileInterceptor('file', MAX_ATTACHMENT_BYTES))
   async issueItem(
     @Param('id') id: string,
     @Param('itemId') itemId: string,
