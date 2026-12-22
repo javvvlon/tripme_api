@@ -7,6 +7,8 @@ export const UZUM_DEFAULT_PACKAGE_CODE = '1495086'
 
 const DEFAULT_SESSION_SECS = 1200
 
+const SESSION_LIMITS = { min: 600, max: 1800 }
+
 export enum UzumReceiptType {
   Purchase = 'PURCHASE',
   Prepaid = 'PREPAID',
@@ -50,7 +52,7 @@ export function uzumConfig(env: NodeJS.ProcessEnv = process.env): IUzumConfig {
     packageCode: env.UZUM_PACKAGE_CODE?.trim() || UZUM_DEFAULT_PACKAGE_CODE,
     vatPercent: vatOf(env.UZUM_VAT_PERCENT),
     depositReceipt: env.UZUM_DEPOSIT_RECEIPT?.trim().toUpperCase() === UzumReceiptType.Prepaid ? UzumReceiptType.Prepaid : UzumReceiptType.Purchase,
-    sessionSecs: Number.isInteger(session) && session >= 300 ? session : DEFAULT_SESSION_SECS,
+    sessionSecs: Number.isInteger(session) && session >= SESSION_LIMITS.min && session <= SESSION_LIMITS.max ? session : DEFAULT_SESSION_SECS,
     allowedIps: (env.UZUM_ALLOWED_IPS ?? '').split(',').map(ip => ip.trim()).filter(Boolean),
   }
 }

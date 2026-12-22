@@ -198,7 +198,7 @@ systemctl list-timers tripme-backup.timer
   3. `docker compose up -d api`.
   4. Delete the old key: `docker compose exec garage /garage key delete --yes <old GK id>`.
 - `GARAGE_RPC_SECRET` / `GARAGE_ADMIN_TOKEN`: edit `.env`, then `docker compose up -d garage`.
-- Provider credentials (Eskiz, Uzum, Payme, Click, Gemini, Telegram, IOKA): edit `.env`, then `docker compose up -d api`.
+- Provider credentials (Eskiz, Uzum, Gemini, Telegram, eSIM supplier): edit `.env`, then `docker compose up -d api`.
 - Deploy SSH key:
   1. Add the new public key to `~deploy/.ssh/authorized_keys`.
   2. Update the `VPS_SSH_KEY` secret.

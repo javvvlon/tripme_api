@@ -94,7 +94,7 @@ cd /opt/tripme && nano .env      # bootstrap created it from .env.server.example
 
 - `JWT_SECRET`. It must be the same value, or every user is signed out.
 - `CORS_ORIGINS`, `SITE_URL`, `SITE_REVALIDATE_URL`, `SITE_REVALIDATE_SECRET`.
-- `GEMINI_*`, `ESIM_*`, `IOKA_*`, `ESIMO_*`.
+- `GEMINI_*`, `ESIM_*`, `ESIMO_*`.
 - `PHONE_TEST_*`, `SMS_NOTIFICATIONS`.
 - Any tuning variables Railway has.
 - Do not copy `DATABASE_URL`, `DATABASE_SSL`, `REDIS_URL`, `PORT` or the `SUPABASE_*` variables. Compose sets those.
@@ -102,7 +102,7 @@ cd /opt/tripme && nano .env      # bootstrap created it from .env.server.example
 **Rehearsal-only settings.** Nothing may leave the VPS on behalf of users yet:
 
 - `ORDER_CLOCK=off`.
-- Leave empty: `ESKIZ_EMAIL`/`ESKIZ_PASSWORD`, `TELEGRAM_*`, `UZUM_ENABLED=0` with no keys and `CLICK_*`.
+- Leave empty: `ESKIZ_EMAIL`/`ESKIZ_PASSWORD`, `TELEGRAM_*`, `UZUM_ENABLED=0` with no keys and `ESIM_PROVIDERS`.
 
 Then set up backups, as root:
 
@@ -209,7 +209,7 @@ Pick a quiet hour. Before starting, check that the `api` record's TTL is 60.
    ```
 3. **Production settings in `.env`:**
    - Delete the `ORDER_CLOCK=off` line.
-   - Fill `ESKIZ_*`, `TELEGRAM_*`, `UZUM_*` and `CLICK_*` from Railway.
+   - Fill `ESKIZ_*`, `TELEGRAM_*`, `UZUM_*` and `ESIM_*` from Railway.
    - Set `API_HOSTS=api.tripme.uz, api-new.tripme.uz`.
 4. **Start the API:**
    ```bash
@@ -253,10 +253,8 @@ Callback URLs keep the host `api.tripme.uz`, so none of them change. What change
 |---|---|---|---|
 | Uzum Checkout | callback to us | `https://api.tripme.uz/api/v1/payments/uzum/callback` | None for the URL. If Uzum limits merchant API calls by source IP, send them `<VPS_IP>`. `UZUM_ALLOWED_IPS` lists Uzum's own callback IPs and stays as is; behind Caddy the check sees the true peer address. |
 | Eskiz SMS | outbound + delivery callback | callback built from `API_PUBLIC_URL` (`/api/v1/sms/eskiz/callback?key=…`) | None for the URL. If an IP whitelist is enabled in my.eskiz.uz, add `<VPS_IP>`. |
-| Payme (eSIM) | callback to us | `/api/v1/esim/payme`, set in the merchant cabinet | None for the URL. Check whether the cabinet restricts by IP. |
-| Click (eSIM) | callback to us | `/api/v1/esim/click/prepare`, `/complete` | Same as Payme. |
 | Telegram bot | webhook | `TELEGRAM_WEBHOOK_URL` | None. The API calls setWebhook on every start. |
-| IOKA eSIM, eSIMo | outbound | token auth | If IOKA allowlists IPs, send `<VPS_IP>`. |
+| eSIM supplier SUP-022, eSIMo | outbound | token auth | If the supplier allowlists IPs, send `<VPS_IP>`. |
 | Tour operators (SAMO) | outbound | public search; Centrum needs an agent login | If an operator binds agent sessions or B2B access to an IP, re-register it. |
 | Gemini | outbound | Google API | Region checked in step 8. |
 | Vercel site | outbound to us | `NUXT_PUBLIC_API_BASE` must be `https://api.tripme.uz/api/v1` | Check it before step 9: until 2026-12-02 it held Railway's own URL (`tripmeapi-production.up.railway.app`), so the DNS switch alone left the site on Railway. Change it and redeploy the site right after step 5. |

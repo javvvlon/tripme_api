@@ -39,6 +39,10 @@ describe('the TECH-RBAC-001 matrix', () => {
     expect(holders('passports.log')).toEqual(only(UserRole.Admin))
   })
 
+  it('lets administration, finance and operations refund an eSIM', () => {
+    expect(holders('esim.refund')).toEqual(only(UserRole.Admin, UserRole.Finance, UserRole.Operations))
+  })
+
   it('keeps a sales manager to their own leads, orders and dialogs', () => {
     for (const access of ['leads.all', 'orders.all', 'messages.all', 'analytics.all', 'leads.assign', 'site', 'operators', 'esim'] as const) {
       expect(can(UserRole.Agent, access)).toBe(false)

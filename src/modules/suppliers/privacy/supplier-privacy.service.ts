@@ -26,6 +26,7 @@ export class SupplierPrivacyService implements OnModuleInit {
   private current: SupplierPrivacy
   private loadedAt = 0
   private loading: Promise<void> | null = null
+  private operatorNames = new Map<string, string>()
 
   constructor(
     @Inject(SUPPLIERS) private readonly suppliers: ISupplier[],
@@ -52,11 +53,16 @@ export class SupplierPrivacyService implements OnModuleInit {
     return this.suppliers.find(supplier => supplier.ref.id === id)?.ref.name ?? null
   }
 
+  operatorName(slug: string): string | null {
+    return this.operatorNames.get(slug) ?? null
+  }
+
   private refresh(): Promise<void> {
     this.loading ??= this.operators
       .find({ select: { slug: true, name: true, tin: true, siteUrl: true, apiBaseUrl: true } })
       .then((rows) => {
         this.current = this.build(rows)
+        this.operatorNames = new Map(rows.map(row => [row.slug, row.name]))
         this.loadedAt = Date.now()
       })
       .catch((error: unknown) => {

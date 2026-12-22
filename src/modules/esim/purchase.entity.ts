@@ -1,5 +1,12 @@
 import { Column, Entity, Index, PrimaryGeneratedColumn } from 'typeorm'
 
+export interface IPurchaseEvent {
+  kind: string
+  at: string
+  by?: string
+  note?: string
+}
+
 /**
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
  */
@@ -59,24 +66,21 @@ export class EsimPurchaseEntity {
   @Column({ name: 'payment_method', type: 'text' })
   paymentMethod!: string
 
-  @Index()
-  @Column({ name: 'payment_txn', type: 'text', nullable: true })
-  paymentTxn!: string | null
+  @Index({ unique: true, where: 'idempotency_key is not null' })
+  @Column({ name: 'idempotency_key', type: 'text', nullable: true })
+  idempotencyKey!: string | null
 
-  @Column({ name: 'payment_state', type: 'int', nullable: true })
-  paymentState!: number | null
+  @Column({ name: 'request_hash', type: 'text', default: '' })
+  requestHash!: string
 
-  @Column({ name: 'payment_created_ms', type: 'bigint', nullable: true })
-  paymentCreatedMs!: string | null
+  @Column({ name: 'commission_percent', type: 'numeric', default: 0 })
+  commissionPercent!: string
 
-  @Column({ name: 'payment_performed_ms', type: 'bigint', nullable: true })
-  paymentPerformedMs!: string | null
+  @Column({ name: 'offer_accepted_at', type: 'timestamptz', nullable: true })
+  offerAcceptedAt!: Date | null
 
-  @Column({ name: 'payment_cancelled_ms', type: 'bigint', nullable: true })
-  paymentCancelledMs!: string | null
-
-  @Column({ name: 'payment_cancel_reason', type: 'int', nullable: true })
-  paymentCancelReason!: number | null
+  @Column({ name: 'final_accepted_at', type: 'timestamptz', nullable: true })
+  finalAcceptedAt!: Date | null
 
   @Column({ name: 'paid_at', type: 'timestamptz', nullable: true })
   paidAt!: Date | null
@@ -89,6 +93,15 @@ export class EsimPurchaseEntity {
 
   @Column({ name: 'issue_attempts', type: 'int', default: 0 })
   issueAttempts!: number
+
+  @Column({ name: 'issue_started_at', type: 'timestamptz', nullable: true })
+  issueStartedAt!: Date | null
+
+  @Column({ name: 'refunded_at', type: 'timestamptz', nullable: true })
+  refundedAt!: Date | null
+
+  @Column({ type: 'jsonb', default: () => "'[]'::jsonb" })
+  events!: IPurchaseEvent[]
 
   @Column({ name: 'created_at', type: 'timestamptz', default: () => 'now()' })
   createdAt!: Date

@@ -1,5 +1,6 @@
 import type { CacheService } from '~/shared/cache/cache.service'
-import type { IEsimCountry, IEsimPlan, IEsimProvider, IIssuedEsim } from './esim-provider'
+import { EsimProviderCode } from './provider.config'
+import type { EsimProviderAdapter, IEsimCountry, IEsimPlan, IIssuedEsim } from './esim-provider'
 
 /**
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
@@ -79,9 +80,10 @@ export async function fetchEsimoPackages(url: string): Promise<unknown> {
   return response.json()
 }
 
-export class EsimoProvider implements IEsimProvider {
-  readonly name = 'esimo'
+export class EsimoProvider implements EsimProviderAdapter {
+  readonly code = EsimProviderCode.Affiliate
   readonly canIssue = false
+  readonly commissionPercent = 0
 
   private memory: { catalog: EsimoCatalog, at: number } | null = null
 

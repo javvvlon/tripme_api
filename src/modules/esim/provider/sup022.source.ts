@@ -4,21 +4,21 @@ import { join } from 'node:path'
 /**
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
  */
-export type IokaQuery = Record<string, string | number>
+export type Sup022Query = Record<string, string | number>
 
-export interface IIokaSource {
-  get(path: string, query: IokaQuery): Promise<unknown>
+export interface ISup022Source {
+  get(path: string, query: Sup022Query): Promise<unknown>
 }
 
 const TIMEOUT_MS = 15_000
 
-export class HttpIokaSource implements IIokaSource {
+export class HttpSup022Source implements ISup022Source {
   constructor(
     private readonly baseUrl: string,
     private readonly token: string | null,
   ) {}
 
-  async get(path: string, query: IokaQuery): Promise<unknown> {
+  async get(path: string, query: Sup022Query): Promise<unknown> {
     const url = new URL(this.baseUrl.replace(/\/+$/, '') + path)
 
     for (const [key, value] of Object.entries(query)) url.searchParams.set(key, String(value))
@@ -32,16 +32,16 @@ export class HttpIokaSource implements IIokaSource {
       signal: AbortSignal.timeout(TIMEOUT_MS),
     })
 
-    if (!response.ok) throw new Error(`ioka ${path} answered ${response.status}`)
+    if (!response.ok) throw new Error(`sup-022 ${path} answered ${response.status}`)
 
     return response.json()
   }
 }
 
-export class FixtureIokaSource implements IIokaSource {
+export class FixtureSup022Source implements ISup022Source {
   constructor(private readonly dir: string) {}
 
-  async get(path: string, query: IokaQuery): Promise<unknown> {
+  async get(path: string, query: Sup022Query): Promise<unknown> {
     const file = path.endsWith('/countries')
       ? 'countries.json'
       : `packages-${String(query.country_code ?? '').toLowerCase()}.json`

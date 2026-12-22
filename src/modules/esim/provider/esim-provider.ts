@@ -29,13 +29,14 @@ export interface IIssuedEsim {
   qrUrl: string | null
 }
 
-export interface IEsimProvider {
-  readonly name: string
+export interface EsimProviderAdapter {
+  readonly code: string
   readonly canIssue: boolean
+  readonly commissionPercent: number
   countries(): Promise<IEsimCountry[]>
   plans(country: string): Promise<IEsimPlan[]>
   plan(id: string): Promise<IEsimPlan | null>
   issue(plan: IEsimPlan, reference: string): Promise<IIssuedEsim>
 }
 
-export const ESIM_PROVIDER = Symbol('ESIM_PROVIDER')
+export const ESIM_ADAPTERS = Symbol('ESIM_ADAPTERS')

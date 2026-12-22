@@ -1,16 +1,17 @@
 import type { CacheService } from '~/shared/cache/cache.service'
-import type { IEsimCountry, IEsimPlan, IEsimProvider, IIssuedEsim } from './esim-provider'
-import type { IIokaSource } from './ioka.source'
+import { EsimProviderCode } from './provider.config'
+import type { EsimProviderAdapter, IEsimCountry, IEsimPlan, IIssuedEsim } from './esim-provider'
+import type { ISup022Source } from './sup022.source'
 
 /**
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
  */
-export interface IIokaCountry {
+export interface ISup022Country {
   code: string
   name: string
 }
 
-export interface IIokaPackage {
+export interface ISup022Package {
   id: string
   name: string
   country_codes?: string[]
@@ -23,12 +24,12 @@ export interface IIokaPackage {
   coverage?: Array<{ country_code: string, networks?: Array<{ name?: string | null }> }>
 }
 
-interface IIokaPage<T> {
+interface ISup022Page<T> {
   items?: T[]
   totals?: number
 }
 
-export const IOKA_CATALOG_TTL_MS = 6 * 60 * 60 * 1000
+export const SUP022_CATALOG_TTL_MS = 6 * 60 * 60 * 1000
 
 const PAGE = 200
 const MAX_PAGES = 5
@@ -36,12 +37,12 @@ const PARALLEL = 6
 const COUNTRY = /^[a-z]{2}$/
 
 const itemsOf = <T>(page: unknown): T[] => {
-  const items = (page as IIokaPage<T> | null)?.items
+  const items = (page as ISup022Page<T> | null)?.items
 
   return Array.isArray(items) ? items : []
 }
 
-export function iokaPlan(item: IIokaPackage, country: string): IEsimPlan | null {
+export function sup022Plan(item: ISup022Package, country: string): IEsimPlan | null {
   const code = country.toLowerCase()
   const days = Number(item.validity)
   const usd = Number(item.price_usd ?? item.price)
@@ -76,17 +77,18 @@ async function inBatches<T, R>(items: T[], size: number, task: (item: T) => Prom
   return out
 }
 
-export class IokaEsimProvider implements IEsimProvider {
-  readonly name = 'ioka'
+export class Sup022Adapter implements EsimProviderAdapter {
+  readonly code = EsimProviderCode.Sup022
   readonly canIssue = false
+  readonly commissionPercent = 8
 
   constructor(
-    private readonly source: IIokaSource,
+    private readonly source: ISup022Source,
     private readonly cache?: CacheService,
   ) {}
 
   async countries(): Promise<IEsimCountry[]> {
-    return this.cached('esim:ioka:countries', async () => {
+    return this.cached('esim:sup-022:countries', async () => {
       const list = (await this.countryList()).filter(country => COUNTRY.test(country.code))
       const plans = await inBatches(list, PARALLEL, country => this.packages(country.code))
 
@@ -115,14 +117,14 @@ export class IokaEsimProvider implements IEsimProvider {
   }
 
   async issue(): Promise<IIssuedEsim> {
-    throw new Error('ioka eSIMs are bought in the partner cabinet, not issued here')
+    throw new Error('SUP-022 eSIMs are bought in the partner cabinet, not issued here')
   }
 
-  private async countryList(): Promise<IIokaCountry[]> {
-    const out: IIokaCountry[] = []
+  private async countryList(): Promise<ISup022Country[]> {
+    const out: ISup022Country[] = []
 
     for (let page = 0; page < MAX_PAGES; page++) {
-      const items = itemsOf<IIokaCountry>(await this.source.get('/esim/countries', { limit: PAGE, offset: page * PAGE }))
+      const items = itemsOf<ISup022Country>(await this.source.get('/esim/countries', { limit: PAGE, offset: page * PAGE }))
 
       out.push(...items.filter(item => typeof item?.code === 'string').map(item => ({ code: item.code.toLowerCase(), name: item.name })))
 
@@ -133,11 +135,11 @@ export class IokaEsimProvider implements IEsimProvider {
   }
 
   private async packages(code: string): Promise<IEsimPlan[]> {
-    return this.cached(`esim:ioka:packages:${code}`, async () => {
+    return this.cached(`esim:sup-022:packages:${code}`, async () => {
       try {
-        const items = itemsOf<IIokaPackage>(await this.source.get('/esim/packages', { country_code: code, limit: 100, offset: 0 }))
+        const items = itemsOf<ISup022Package>(await this.source.get('/esim/packages', { country_code: code, limit: 100, offset: 0 }))
 
-        return items.map(item => iokaPlan(item, code)).filter((plan): plan is IEsimPlan => plan !== null)
+        return items.map(item => sup022Plan(item, code)).filter((plan): plan is IEsimPlan => plan !== null)
       }
       catch {
         return []
@@ -152,7 +154,7 @@ export class IokaEsimProvider implements IEsimProvider {
 
     const value = await load()
 
-    await this.cache?.setJson(key, value, IOKA_CATALOG_TTL_MS)
+    await this.cache?.setJson(key, value, SUP022_CATALOG_TTL_MS)
 
     return value
   }

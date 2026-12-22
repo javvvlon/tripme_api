@@ -56,7 +56,7 @@ CORS_ORIGINS=http://localhost:3010
 SITE_URL=http://localhost:3010
 API_PUBLIC_URL=https://localhost:8443
 JWT_SECRET=$(hex 32)
-ESIM_PROVIDER=off
+ESIM_PROVIDERS=
 MESSAGING_DEV=sms,email
 EOF
 }

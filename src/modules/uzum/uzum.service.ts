@@ -10,6 +10,7 @@ import { LeadEntity } from '~/modules/leads/lead.entity'
 import { seesMoney } from '~/modules/leads/lead.access'
 import type { IViewer } from '~/modules/leads/lead.access'
 import { siteUrl } from '~/modules/esim/esim.links'
+import { EsimService } from '~/modules/esim/esim.service'
 import { UzumPaymentEntity } from './uzum-payment.entity'
 import { UzumClient, UzumError } from './uzum.client'
 import { receiptsReady, uzumConfig } from './uzum.config'
@@ -62,6 +63,7 @@ export class UzumService {
     private readonly leads: Repository<LeadEntity>,
     private readonly finance: FinanceService,
     private readonly operators: OperatorsService,
+    private readonly esim: EsimService,
     private readonly dataSource: DataSource,
   ) {}
 
@@ -173,6 +175,8 @@ export class UzumService {
     const row = callback.orderId
       ? await this.payments.findOne({ where: { uzumOrderId: callback.orderId } })
       : await this.payments.findOne({ where: { number: callback.orderNumber } })
+
+    if (!row && await this.esim.paymentChanged(callback.orderId, callback.orderNumber)) return
 
     if (!row) {
       this.logger.warn(`callback for unknown payment ${callback.orderNumber || callback.orderId}`)

@@ -1,3 +1,5 @@
+import { esimProviderCodes, isAffiliateOnly } from './provider/provider.config'
+
 /**
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
  */
@@ -7,11 +9,7 @@ export const orderUrl = (locale: string, token: string): string => `${siteUrl()}
 
 export const esimSandbox = (): boolean => process.env.ESIM_SANDBOX === '1'
 
-export const esimAffiliateOn = (): boolean => {
-  const choice = process.env.ESIM_PROVIDER?.trim() || ''
-
-  return choice !== 'off' && choice !== 'ioka' && !esimSandbox()
-}
+export const esimAffiliateOn = (): boolean => isAffiliateOnly(esimProviderCodes())
 
 export interface IEsimAffiliate {
   partner: string

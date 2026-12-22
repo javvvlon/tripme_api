@@ -90,14 +90,14 @@ export class NotificationsService {
     await this.deliver(kind, locale, params, account?.email ?? null, lead.phone, receiptUrl)
   }
 
-  async esimIssued(purchase: EsimPurchaseEntity): Promise<void> {
-    await this.deliver('esim_ready', purchase.locale || 'ru', {
+  async esimIssued(purchase: EsimPurchaseEntity): Promise<boolean> {
+    return this.deliver('esim_ready', purchase.locale || 'ru', {
       number: String(purchase.number),
       link: `${siteUrl()}/${purchase.locale || 'ru'}/esim/order/${purchase.token}`,
     }, purchase.email, purchase.phone)
   }
 
-  private async deliver(kind: MessageKind, locale: string, params: Record<string, string>, email: string | null, phone: string | null, receiptUrl: string | null = null): Promise<void> {
+  private async deliver(kind: MessageKind, locale: string, params: Record<string, string>, email: string | null, phone: string | null, receiptUrl: string | null = null): Promise<boolean> {
     const key = phoneKey(phone)
     const route = routeOf({
       email,
@@ -107,11 +107,14 @@ export class NotificationsService {
 
     if (!route) {
       this.logger.log(`${kind} for ${params.ref ?? params.number ?? ''} not sent — no open channel`)
-      return
+
+      return false
     }
 
     const message = messageText(kind, locale, params)
 
     await this.messenger.send({ ...route, kind, subject: message.subject, text: withReceipt(message.text, locale, receiptUrl) })
+
+    return true
   }
 }

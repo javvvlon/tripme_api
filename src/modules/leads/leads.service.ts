@@ -16,6 +16,7 @@ import { LEAD_HOLDERS, can } from '~/modules/auth/rules/access.rules'
 import { QUEUE_STATUSES, canSeeLead, seesAllLeads } from './lead.access'
 import type { IViewer } from './lead.access'
 import { assertArchived, orderHasMoney } from '~/shared/helpers/archive'
+import { esimSupplierSlug } from '~/modules/esim/provider/provider.config'
 import { SupplierPrivacyService } from '~/modules/suppliers/privacy/supplier-privacy.service'
 
 export interface ILeadRemovalHook {
@@ -252,6 +253,9 @@ export class LeadsService {
   private restoreTrip(trip: ILeadTripInput): ILeadTripInput {
     const privacy = this.privacy.privacy()
     const raw = trip as Record<string, unknown>
+
+    if (raw.product === 'esim') return this.esimTrip(trip)
+
     const offerId = privacy.realOfferId(raw.offer_id)
     const fromOffer = typeof offerId === 'string' ? privacy.realId(offerId.split(':')[0]) : null
     const supplierId = privacy.realId(typeof raw.supplier_id === 'string' ? raw.supplier_id : null) ?? fromOffer
@@ -263,6 +267,14 @@ export class LeadsService {
       ...(typeof offerId === 'string' ? { offer_id: offerId } : {}),
       ...(supplierId ? { supplier_id: supplierId, supplier_name: trip.supplier_name || this.privacy.supplierName(supplierId) || undefined } : {}),
     } as ILeadTripInput
+  }
+
+  private esimTrip(trip: ILeadTripInput): ILeadTripInput {
+    const slug = esimSupplierSlug()
+
+    const name = slug ? this.privacy.operatorName(slug) : null
+
+    return { ...trip, ...(name ? { supplier_id: slug } : {}), supplier_name: name ?? slug ?? '' } as ILeadTripInput
   }
 
   registerStatusGuard(guard: (leadId: string, next: string) => Promise<void>): void {

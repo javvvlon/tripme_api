@@ -22,6 +22,11 @@ export interface IUzumRegistered {
   paymentRedirectUrl: string
 }
 
+export interface IUzumReceipt {
+  receiptType: string
+  receiptUrl: string
+}
+
 interface IApiResponse<T> {
   errorCode?: number
   message?: string
@@ -65,6 +70,10 @@ export class UzumClient {
 
   status(orderId: string): Promise<IUzumRemote> {
     return this.call<IUzumRemote>('/api/v1/payment/getOrderStatus', { orderId }, null, null)
+  }
+
+  async receipts(orderId: string): Promise<IUzumReceipt[]> {
+    return (await this.call<{ receipts?: IUzumReceipt[] }>('/api/v1/payment/getReceipts', { orderId }, null, null)).receipts ?? []
   }
 
   refund(orderId: string, amount: number, cart: IUzumCart | null, operation: string): Promise<{ operationId: string }> {

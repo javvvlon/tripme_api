@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { SANDBOX_COUNTRIES, SANDBOX_PLANS } from './sandbox.catalog'
-import type { IEsimCountry, IEsimPlan, IEsimProvider, IIssuedEsim } from './esim-provider'
+import { EsimProviderCode } from './provider.config'
+import type { EsimProviderAdapter, IEsimCountry, IEsimPlan, IIssuedEsim } from './esim-provider'
 
 const round = (value: number): number => Math.round(value * 100) / 100
 
@@ -10,9 +11,10 @@ const titleOf = (dataMb: number | null, days: number): string =>
 /**
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
  */
-export class SandboxEsimProvider implements IEsimProvider {
-  readonly name = 'sandbox'
+export class SandboxEsimProvider implements EsimProviderAdapter {
+  readonly code = EsimProviderCode.Sandbox
   readonly canIssue = true
+  readonly commissionPercent = 0
 
   private readonly catalog: IEsimPlan[] = SANDBOX_COUNTRIES.flatMap(country => SANDBOX_PLANS.map(plan => ({
     id: `sbx-${country.code.toLowerCase()}-${plan.dataMb ?? 'unl'}-${plan.days}`,
@@ -42,6 +44,7 @@ export class SandboxEsimProvider implements IEsimProvider {
 
   async issue(plan: IEsimPlan, reference: string): Promise<IIssuedEsim> {
     if (process.env.ESIM_SANDBOX_FAIL === '1') throw new Error('Sandbox provider refused to issue')
+    if (process.env.ESIM_SANDBOX_FAIL === 'hang') await new Promise(() => undefined)
 
     const code = randomBytes(10).toString('hex').toUpperCase()
     const smdp = 'smdp.sandbox.tripme.uz'
