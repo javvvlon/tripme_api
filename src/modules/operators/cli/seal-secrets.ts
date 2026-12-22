@@ -1,5 +1,4 @@
 import 'reflect-metadata'
-import { Logger } from '@nestjs/common'
 import { NestFactory } from '@nestjs/core'
 import { DataSource } from 'typeorm'
 import { AppModule } from '~/app.module'
@@ -18,7 +17,7 @@ interface ISecretRow {
 async function main(): Promise<void> {
   const apply = process.argv.includes('--apply')
   const app = await NestFactory.createApplicationContext(AppModule, { logger: false })
-  const log = new Logger('operators:seal-secrets')
+  const say = (line: string): void => void process.stdout.write(`${line}\n`)
 
   try {
     const db = app.get(DataSource)
@@ -26,10 +25,10 @@ async function main(): Promise<void> {
     const open = (value: string): boolean => Boolean(value) && !isSealed(value)
     const plain = rows.filter(row => open(row.api_key) || open(row.api_secret) || open(row.api_login))
 
-    log.log(`${rows.length} operators, ${plain.length} with plaintext credentials`)
+    say(`${rows.length} operators, ${plain.length} with plaintext credentials`)
 
     if (!apply) {
-      log.log('dry run: pass --apply to encrypt them')
+      say('dry run: pass --apply to encrypt them')
       return
     }
 
@@ -37,7 +36,7 @@ async function main(): Promise<void> {
       await db.query('update operators set api_key = $1, api_secret = $2, api_login = $3 where id = $4', [seal(row.api_key), seal(row.api_secret), seal(row.api_login), row.id])
     }
 
-    log.log(`encrypted ${plain.length}`)
+    say(`encrypted ${plain.length}`)
   }
   finally {
     await app.close()

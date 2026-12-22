@@ -16,7 +16,6 @@ export interface IDocumentParty {
 export interface IDocumentTrip {
   country: string
   hotel: string
-  supplier: string
   checkIn: string | null
   returnDate: string | null
   nights: number
@@ -243,7 +242,6 @@ function trip(doc: PDFKit.PDFDocument, data: IDocumentData): void {
   const rows: IFact[] = [
     { label: 'Направление', value: data.trip.country || '—' },
     { label: 'Отель', value: data.trip.hotel || '—', detail: stay },
-    { label: 'Туроператор', value: data.trip.supplier || '—' },
     { label: 'Даты', value: `${day(data.trip.checkIn)} — ${day(data.trip.returnDate)}${nights}` },
     { label: 'Туристы', value: travellers(data.trip) },
   ]
@@ -336,7 +334,7 @@ function services(doc: PDFKit.PDFDocument, data: IDocumentData): void {
 
 function rateRow(summary: IDocumentMoney): [string, string] {
   const date = (summary.ratesDate ?? '').split('-').reverse().join('.')
-  const label = summary.ratesBasis === 'cbu' ? `Курс ЦБ + 2% на ${date}` : `Курс туроператора на ${date}`
+  const label = summary.ratesBasis === 'cbu' ? `Курс ЦБ + 2% на ${date}` : `Курс на ${date}`
 
   return summary.rate ? [label, `1 ${summary.rate.currency} = ${formatAmount(summary.rate.value, 'сум')}`] : [label, '']
 }

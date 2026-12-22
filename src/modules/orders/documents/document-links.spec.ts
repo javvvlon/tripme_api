@@ -100,7 +100,7 @@ beforeEach(() => {
     { id: 'archived-lead-doc', orderId: 'order-old-lead', kind: DocumentKind.Offer, name: 'offer.pdf', path: 'documents/o.pdf', url: '', createdBy: 'agent-1' },
   ])
 
-  documentsService = new DocumentsService(storage as never, documents as never, orders as never, leads as never)
+  documentsService = new DocumentsService(storage as never, documents as never, orders as never, leads as never, {} as never)
 
   const ordersService = new OrdersService(
     orders as never, {} as never, leads as never, {} as never, {} as never, documentsService, {} as never, {} as never,

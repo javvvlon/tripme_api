@@ -6,7 +6,9 @@ import { LeadEntity, LEAD_TRANSITIONS, LeadStatus } from '~/modules/leads/lead.e
 import { LeadEventEntity, LeadEventKind } from '~/modules/leads/lead-event.entity'
 import { OrderEntity } from '../order.entity'
 import { DocumentKind, OrderDocumentEntity } from '../order-document.entity'
+import { SupplierPrivacyService } from '~/modules/suppliers/privacy/supplier-privacy.service'
 import { esimAffiliateOn, esimoAffiliate } from '~/modules/esim/esim.links'
+import { clientDocument } from './client-document'
 import { buildDocument } from './pdf.builder'
 import type { DocumentFlavour } from './pdf.builder'
 import type { IDocumentMoney } from './document-lines'
@@ -66,6 +68,7 @@ export class DocumentsService {
     private readonly orders: Repository<OrderEntity>,
     @InjectRepository(LeadEntity)
     private readonly leads: Repository<LeadEntity>,
+    private readonly privacy: SupplierPrivacyService,
   ) {}
 
   async list(orderId: string): Promise<IDocumentPayload[]> {
@@ -122,7 +125,7 @@ export class DocumentsService {
     const trip = (order.trip ?? {}) as Record<string, unknown>
     const text = (value: unknown): string => (typeof value === 'string' ? value : '')
 
-    const pdf = await buildDocument(flavour, {
+    const pdf = await buildDocument(flavour, clientDocument({
       number: String(order.orderNo),
       issuedOn: new Date(),
       client: {
@@ -134,7 +137,6 @@ export class DocumentsService {
       trip: {
         country: order.country,
         hotel: order.hotelName,
-        supplier: order.supplierName,
         checkIn: order.checkIn,
         returnDate: order.returnDate,
         nights: order.nights,
@@ -151,7 +153,7 @@ export class DocumentsService {
       note: order.note,
       supplierOrderId: order.supplierOrderId,
       esim: esimAffiliateOn() && trip.product !== 'esim' ? esimoAffiliate() : undefined,
-    })
+    }, order.supplierName, this.privacy.privacy()))
 
     const kind = flavour === 'offer' ? DocumentKind.Offer : DocumentKind.Invoice
     const name = `${flavour === 'offer' ? 'КП' : 'Счёт'}-${order.orderNo}.pdf`

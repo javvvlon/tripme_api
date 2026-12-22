@@ -9,7 +9,7 @@ const data: IDocumentData = {
   number: '1025',
   issuedOn: new Date('2026-10-21T10:00:00Z'),
   client: { name: 'Азиз Рахимов', phone: '+998901234567' },
-  trip: { country: 'Турция', hotel: 'Rixos Premium Belek 5*', supplier: 'Kompas Tour', checkIn: '2026-11-04', returnDate: '2026-11-11', nights: 7, adults: 2, children: 0, room: 'Deluxe', meal: 'UAI' },
+  trip: { country: 'Турция', hotel: 'Rixos Premium Belek 5*', checkIn: '2026-11-04', returnDate: '2026-11-11', nights: 7, adults: 2, children: 0, room: 'Deluxe', meal: 'UAI' },
   totals: { amount: 2400, currency: 'USD' },
   note: '',
   supplierOrderId: '',
