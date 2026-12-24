@@ -1,6 +1,7 @@
 import { Model } from '~/shared/helpers/model'
 import { AGENT_ROLES, UserRole } from '~/modules/auth/contracts/auth'
 import { accessOf, can } from '~/modules/auth/rules/access.rules'
+import type { ExtraAccess } from '~/modules/auth/rules/access.rules'
 import type { IUserRaw } from '~/modules/auth/contracts/auth'
 import type { UserEntity } from '~/modules/auth/entities'
 
@@ -15,6 +16,7 @@ export interface IUser {
   lastName: string
   phoneNumber: string
   role: UserRole
+  extraAccess: ExtraAccess[]
   isVerified: boolean
   phoneVerified: boolean
   deleted: boolean
@@ -31,6 +33,7 @@ export class User extends Model<IUser> {
       lastName: raw.lastName,
       phoneNumber: raw.phoneNumber,
       role: raw.role,
+      extraAccess: raw.extraAccess ?? [],
       isVerified: raw.isVerified,
       phoneVerified: Boolean(raw.phoneVerifiedAt),
       deleted: Boolean(raw.deletedAt),
@@ -43,7 +46,7 @@ export class User extends Model<IUser> {
   }
 
   public canSeeAllClients(): boolean {
-    return can(this.get('role'), 'leads.all')
+    return can({ role: this.get('role') }, 'leads.all')
   }
 
   public toPublic(): IUserRaw {
@@ -57,7 +60,7 @@ export class User extends Model<IUser> {
       is_verified: this.get('isVerified'),
       phone_verified: this.get('phoneVerified'),
       has_password: Boolean(this.get('passwordHash')),
-      ...(this.get('role') === UserRole.Client ? {} : { access: [...accessOf(this.get('role'))] }),
+      ...(this.get('role') === UserRole.Client ? {} : { access: accessOf({ role: this.get('role'), extraAccess: this.get('extraAccess') }) }),
     }
   }
 }

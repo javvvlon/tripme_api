@@ -20,7 +20,7 @@ const report = buildAnalytics({
   rates: { USD: 12000 }, managers: new Map([['m1', 'Dilshod K']]),
 })
 
-const textFor = (role: UserRole) => JSON.stringify(reportFor(report, role))
+const textFor = (role: UserRole) => JSON.stringify(reportFor(report, { role }))
 
 describe('analytics by role', () => {
   it('has something to hide', () => {
@@ -30,15 +30,15 @@ describe('analytics by role', () => {
   })
 
   it('gives administration and finance the whole report', () => {
-    expect(reportFor(report, UserRole.Admin)).toEqual(report)
-    expect(reportFor(report, UserRole.Finance)).toEqual(report)
+    expect(reportFor(report, { role: UserRole.Admin })).toEqual(report)
+    expect(reportFor(report, { role: UserRole.Finance })).toEqual(report)
   })
 
   it('leaves operators out for sales', () => {
     for (const role of [UserRole.Agent, UserRole.Manager]) {
       expect(textFor(role)).not.toContain('FUN&SUN')
-      expect(reportFor(report, role).mix).not.toHaveProperty('operators')
-      expect(reportFor(report, role).kpis?.current.revenueUsd).toBe(1000)
+      expect(reportFor(report, { role }).mix).not.toHaveProperty('operators')
+      expect(reportFor(report, { role }).kpis?.current.revenueUsd).toBe(1000)
     }
   })
 
@@ -48,12 +48,12 @@ describe('analytics by role', () => {
 
       expect(text).not.toMatch(/FUN&SUN|Dilshod|AZIZ|Азиз/)
       expect(text).not.toMatch(/"(revenueUsd|averageOrderUsd|usdRate)"/)
-      expect(reportFor(report, role).kpis?.current).toEqual({ leads: 1, paidOrders: 1, conversion: 1 })
+      expect(reportFor(report, { role }).kpis?.current).toEqual({ leads: 1, paidOrders: 1, conversion: 1 })
     }
   })
 
   it('gives product operators and rejections, and nothing else', () => {
-    const scoped = reportFor(report, UserRole.Product)
+    const scoped = reportFor(report, { role: UserRole.Product })
 
     expect(Object.keys(scoped).sort()).toEqual(['mix', 'period', 'rejections'])
     expect(Object.keys(scoped.mix)).toEqual(['operators'])

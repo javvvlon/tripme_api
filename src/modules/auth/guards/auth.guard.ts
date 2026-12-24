@@ -52,7 +52,7 @@ export class AuthGuard implements CanActivate {
 
     if (!standing) throw new UnauthorizedException('Session expired')
 
-    request.user = { ...claims, role: standing.role }
+    request.user = { ...claims, ...standing }
 
     return true
   }

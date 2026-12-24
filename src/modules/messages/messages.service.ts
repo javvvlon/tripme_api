@@ -313,7 +313,7 @@ export class MessagesService {
       return `$${params.length}`
     }
 
-    if (!can(viewer.role, 'messages.all')) {
+    if (!can(viewer, 'messages.all')) {
       const me = param(viewer.id)
 
       where.push(`(exists (select 1 from leads l where l.user_id = c.client_id and l.manager_id = ${me})
@@ -400,7 +400,7 @@ export class MessagesService {
     const client = await this.users.findOne({ where: { id: clientId } })
 
     if (!client || client.deletedAt || client.role !== UserRole.Client) throw new NotFoundException('Client not found')
-    if (can(viewer.role, 'messages.all')) return
+    if (can(viewer, 'messages.all')) return
 
     const [row] = await this.dataSource.query(
       `select (exists (select 1 from leads l where l.user_id = $1 and l.manager_id = $2)

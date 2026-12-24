@@ -12,4 +12,4 @@ export const mayHoldPassport = (document: { id: string, kind: string }, receipts
   || (document.kind === DocumentKind.Attachment && !receipts.has(document.id))
 
 export const canOpenPassports = (viewer: IViewer, responsible: string | null): boolean =>
-  can(viewer.role, 'passports.all') || (responsible !== null && responsible === viewer.id)
+  can(viewer, 'passports.all') || (responsible !== null && responsible === viewer.id)

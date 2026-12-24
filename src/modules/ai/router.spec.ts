@@ -73,16 +73,16 @@ describe('TripMe AI routing', () => {
 describe('TripMe AI by role', () => {
   it('writes for the site and marketing only for those who may', () => {
     for (const role of [UserRole.Agent, UserRole.Manager, UserRole.Product]) {
-      expect(canAskAbout(role, 'general')).toBe(true)
-      expect(canAskAbout(role, 'blog')).toBe(false)
-      expect(canAskAbout(role, 'marketing')).toBe(false)
-      expect(canAskAbout(role, 'image')).toBe(false)
+      expect(canAskAbout({ role }, 'general')).toBe(true)
+      expect(canAskAbout({ role }, 'blog')).toBe(false)
+      expect(canAskAbout({ role }, 'marketing')).toBe(false)
+      expect(canAskAbout({ role }, 'image')).toBe(false)
     }
 
     for (const role of [UserRole.Admin, UserRole.MarketingLead, UserRole.Marketing]) {
-      expect(canAskAbout(role, 'blog')).toBe(true)
-      expect(canAskAbout(role, 'marketing')).toBe(true)
-      expect(canAskAbout(role, 'image')).toBe(true)
+      expect(canAskAbout({ role }, 'blog')).toBe(true)
+      expect(canAskAbout({ role }, 'marketing')).toBe(true)
+      expect(canAskAbout({ role }, 'image')).toBe(true)
     }
   })
 })

@@ -53,12 +53,12 @@ export class AiService {
 
     const context = contextOf(typeof input.context === 'string' ? safeJson(input.context) : input.context)
     const history = historyOf(input.history)
-    const talk = onlyTalks(viewer.role)
+    const talk = onlyTalks(viewer)
     const routed = talk && !input.image ? null : routeOf(text, Boolean(input.image), context)
     const general = routed ? null : await this.general(text, history, talk)
     const domain: AiDomain = routed ?? general!.domain
 
-    if (!canAskAbout(viewer.role, domain)) throw aiForbidden()
+    if (!canAskAbout(viewer, domain)) throw aiForbidden()
 
     if (domain === 'marketing') {
       const said = context.pending && !input.image ? `${context.pending}\n\n${text}` : text
@@ -66,7 +66,7 @@ export class AiService {
       return { domain, text: said, marketing: await this.marketing.assist({ text: said, image: input.image, history }, viewer.id) }
     }
 
-    if (domain === 'blog') return { domain, blog: await this.blog.assist({ text, history, post_id: context.post_id }, viewer.id, can(viewer.role, 'site.publish')) }
+    if (domain === 'blog') return { domain, blog: await this.blog.assist({ text, history, post_id: context.post_id }, viewer.id, can(viewer, 'site.publish')) }
 
     if (domain === 'image') return { domain, image: await this.images.create({ text, history, reference: input.image }) }
 

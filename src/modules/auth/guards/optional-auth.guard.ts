@@ -25,7 +25,7 @@ export class OptionalAuthGuard implements CanActivate {
 
       const standing = claims ? await this.users.standing(claims.sub) : null
 
-      if (claims && standing) request.user = { ...claims, role: standing.role }
+      if (claims && standing) request.user = { ...claims, ...standing }
     }
 
     return true

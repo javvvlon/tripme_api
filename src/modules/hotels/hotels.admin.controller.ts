@@ -141,7 +141,7 @@ export class HotelsAdminController {
 
   @Patch(':id')
   update(@Param('id', ParseUUIDPipe) id: string, @Body() body: Record<string, unknown>, @CurrentUser() user: IAccessTokenClaims) {
-    return this.hotels.update(id, body ?? {}, user.sub, can(user.role, 'site.publish'))
+    return this.hotels.update(id, body ?? {}, user.sub, can(user, 'site.publish'))
   }
 
   @Post(':id/publish')

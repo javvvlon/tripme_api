@@ -353,8 +353,8 @@ describe('public pages', () => {
     const access = Reflect.getMetadata(ACCESS_KEY, handler) as Access
 
     expect(guards).toEqual([AuthGuard, RolesGuard])
-    expect(can(UserRole.Client, access)).toBe(false)
-    expect(can(UserRole.Agent, access)).toBe(true)
+    expect(can({ role: UserRole.Client }, access)).toBe(false)
+    expect(can({ role: UserRole.Agent }, access)).toBe(true)
   })
 })
 

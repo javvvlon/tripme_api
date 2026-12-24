@@ -123,7 +123,7 @@ export class TasksService {
 
     builder.where(query.archived === '1' ? 't.archived_at is not null' : 't.archived_at is null')
 
-    if (!can(viewer.role, 'tasks.all')) builder.andWhere('(t.assignee_id = :me or t.author_id = :me)', { me: viewer.id })
+    if (!can(viewer, 'tasks.all')) builder.andWhere('(t.assignee_id = :me or t.author_id = :me)', { me: viewer.id })
     if (query.mine === '1') builder.andWhere('t.assignee_id = :me', { me: viewer.id })
     if (query.status && TASK_STATUSES.includes(query.status)) builder.andWhere('t.status = :status', { status: query.status })
 
@@ -135,7 +135,7 @@ export class TasksService {
             and (:everyone or p.assignee_id = :me or p.author_id = :me)
             ${query.mine === '1' ? 'and p.assignee_id = :me' : ''}
         ))`,
-        { everyone: can(viewer.role, 'tasks.all'), me: viewer.id },
+        { everyone: can(viewer, 'tasks.all'), me: viewer.id },
       )
     }
     if (query.parent && /^[0-9a-f-]{36}$/i.test(query.parent)) builder.andWhere('t.parent_id = :parent', { parent: query.parent })

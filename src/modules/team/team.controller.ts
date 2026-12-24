@@ -22,6 +22,11 @@ export class TeamController {
     return this.team.members()
   }
 
+  @Get('roles')
+  roles() {
+    return this.team.roles()
+  }
+
   @Post()
   @HttpCode(201)
   create(@CurrentUser() claims: IAccessTokenClaims, @Body() body: IMemberInput) {

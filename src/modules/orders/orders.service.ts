@@ -875,7 +875,7 @@ export class OrdersService implements OnModuleInit {
       if (input.children !== undefined) order.children = count(input.children)
       if (input.price_currency !== undefined) order.priceCurrency = text(input.price_currency, 8)
       if (input.manager_id !== undefined && (input.manager_id || null) !== order.managerId) {
-        if (!can(viewer.role, 'leads.assign')) throw new ForbiddenException('Only a manager can reassign an order')
+        if (!can(viewer, 'leads.assign')) throw new ForbiddenException('Only a manager can reassign an order')
 
         const target = input.manager_id || null
 

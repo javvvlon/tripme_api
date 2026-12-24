@@ -15,7 +15,7 @@ const PASSWORD_ALPHABET = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ2345678
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 export function canManage(actor: UserRole, target: UserRole): boolean {
-  return can(actor, 'team') && TEAM_ROLES.includes(target) && (target !== UserRole.Admin || actor === UserRole.Admin)
+  return can({ role: actor }, 'team') && TEAM_ROLES.includes(target) && (target !== UserRole.Admin || actor === UserRole.Admin)
 }
 
 export function temporaryPassword(pick: (max: number) => number = randomInt): string {

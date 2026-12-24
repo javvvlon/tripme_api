@@ -1,5 +1,5 @@
 import { can } from '~/modules/auth/rules/access.rules'
-import type { UserRole } from '~/modules/auth/contracts/auth'
+import type { IRights } from '~/modules/auth/rules/access.rules'
 import type { AnalyticsReport } from './analytics.compute'
 
 type Mix = Partial<AnalyticsReport['mix']>
@@ -22,9 +22,9 @@ const reachOf = (kpis: AnalyticsReport['kpis']['current']): Kpis => ({
 /**
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
  */
-export function reportFor(report: AnalyticsReport, role: UserRole): IScopedReport {
-  const sales = can(role, 'analytics.sales')
-  const channels = can(role, 'analytics.channels')
+export function reportFor(report: AnalyticsReport, who: IRights): IScopedReport {
+  const sales = can(who, 'analytics.sales')
+  const channels = can(who, 'analytics.channels')
   const { destinations, stars, hotels, operators } = report.mix
 
   return {
@@ -44,10 +44,10 @@ export function reportFor(report: AnalyticsReport, role: UserRole): IScopedRepor
           }
         : {}),
     ...(channels ? { funnel: report.funnel } : {}),
-    ...(can(role, 'analytics.rejections') ? { rejections: report.rejections } : {}),
+    ...(can(who, 'analytics.rejections') ? { rejections: report.rejections } : {}),
     mix: {
       ...(sales ? { destinations, stars, hotels } : {}),
-      ...(can(role, 'analytics.operators') ? { operators } : {}),
+      ...(can(who, 'analytics.operators') ? { operators } : {}),
       ...(channels ? { channels: report.mix.channels } : {}),
     },
   }

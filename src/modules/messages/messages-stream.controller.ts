@@ -45,7 +45,7 @@ export class MessagesStreamController {
 
     if (!held || !standing) throw new UnauthorizedException('The stream ticket is invalid or has expired')
 
-    const claims: IAccessTokenClaims = { ...held, role: standing.role }
+    const claims: IAccessTokenClaims = { ...held, ...standing }
 
     const relevant = this.relevance(claims)
 
@@ -74,11 +74,11 @@ export class MessagesStreamController {
       return async event => event.clientId === claims.sub && !(event.type === 'read' && event.side === 'staff')
     }
 
-    if (!can(claims.role, 'messages')) return async () => false
+    if (!can(claims, 'messages')) return async () => false
 
     const viewer = viewerOf(claims)
 
-    if (can(viewer.role, 'messages.all')) return async event => !(event.type === 'read' && event.side === 'client')
+    if (can(viewer, 'messages.all')) return async event => !(event.type === 'read' && event.side === 'client')
 
     const known = new Map<string, Promise<boolean>>()
 

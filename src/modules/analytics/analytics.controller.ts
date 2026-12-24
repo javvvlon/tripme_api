@@ -44,9 +44,9 @@ export class AnalyticsController {
     const report = await this.analytics.report({
       from: start,
       to: end,
-      managerId: can(claims.role, 'analytics.all') ? null : claims.sub,
+      managerId: can(claims, 'analytics.all') ? null : claims.sub,
     })
 
-    return reportFor(report, claims.role)
+    return reportFor(report, claims)
   }
 }

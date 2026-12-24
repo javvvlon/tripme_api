@@ -80,12 +80,6 @@ const MATRIX: Record<UserRole, readonly Access[]> = {
   ],
 }
 
-export const accessOf = (role: UserRole | string | null | undefined): readonly Access[] => MATRIX[role as UserRole] ?? []
-
-export const can = (role: UserRole | string | null | undefined, access: Access): boolean => accessOf(role).includes(access)
-
-export const rolesWith = (access: Access): UserRole[] => Object.values(UserRole).filter(role => can(role, access))
-
 export const STAFF_ROLES: UserRole[] = [
   UserRole.Admin,
   UserRole.Finance,
@@ -96,5 +90,48 @@ export const STAFF_ROLES: UserRole[] = [
   UserRole.Marketing,
   UserRole.Operations,
 ]
+
+/**
+ * Rights an administrator may add to one person on top of their role. Only self-contained sections are
+ * here: leads, orders, dialogs, money and the team belong to roles alone, so an extra right can never
+ * turn «read only» into «edit everything».
+ */
+const EXTRAS = {
+  'marketing.edit': { adds: ['marketing', 'marketing.edit'] },
+  'marketing.settings': { adds: ['marketing', 'marketing.settings'] },
+  'site': { adds: ['site'] },
+  'site.publish': { adds: ['site', 'site.publish'] },
+  'esim.issue': { adds: ['esim', 'esim.issue'] },
+  'esim.refund': { adds: ['esim', 'esim.refund'] },
+  'passports.all': { adds: ['passports.all'], needs: 'orders.all' },
+  'tasks.all': { adds: ['tasks.all'] },
+  'notes.manage': { adds: ['notes.manage'] },
+} as const satisfies Partial<Record<Access, { adds: readonly Access[], needs?: Access }>>
+
+export type ExtraAccess = keyof typeof EXTRAS
+
+export interface IRights {
+  role: UserRole
+  extraAccess?: readonly ExtraAccess[] | null
+}
+
+const roleHas = (role: UserRole, access: Access): boolean => MATRIX[role]?.includes(access) ?? false
+
+export const extrasFor = (role: UserRole): ExtraAccess[] => !STAFF_ROLES.includes(role)
+  ? []
+  : (Object.keys(EXTRAS) as ExtraAccess[]).filter((extra) => {
+      const { needs } = EXTRAS[extra] as { needs?: Access }
+
+      return !roleHas(role, extra) && (!needs || roleHas(role, needs))
+    })
+
+export const extrasOf = (who: IRights): ExtraAccess[] => extrasFor(who.role).filter(extra => who.extraAccess?.includes(extra))
+
+export const can = (who: IRights | null | undefined, access: Access): boolean => Boolean(who)
+  && (roleHas(who!.role, access) || extrasOf(who!).some(extra => (EXTRAS[extra].adds as readonly Access[]).includes(access)))
+
+export const accessOf = (who: IRights): Access[] => ACCESS.filter(access => can(who, access))
+
+export const rolesWith = (access: Access): UserRole[] => Object.values(UserRole).filter(role => roleHas(role, access))
 
 export const LEAD_HOLDERS: UserRole[] = rolesWith('leads.edit')

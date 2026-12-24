@@ -1,5 +1,5 @@
 import { can } from '~/modules/auth/rules/access.rules'
-import type { UserRole } from '~/modules/auth/contracts/auth'
+import type { IRights } from '~/modules/auth/rules/access.rules'
 import { transcriptOf } from '~/shared/ai/chat'
 import type { IChatTurn } from '~/shared/ai/chat'
 import { TRUTH_RULES } from '~/shared/ai/truth'
@@ -58,16 +58,16 @@ export function routeOf(text: string, image: boolean, context: IAiContext): AiDo
   return null
 }
 
-export const canAskAbout = (role: UserRole, domain: AiDomain): boolean => {
-  if (domain === 'blog') return can(role, 'site')
-  if (domain === 'marketing') return can(role, 'marketing.edit')
-  if (domain === 'image') return can(role, 'site') || can(role, 'marketing.edit')
+export const canAskAbout = (who: IRights, domain: AiDomain): boolean => {
+  if (domain === 'blog') return can(who, 'site')
+  if (domain === 'marketing') return can(who, 'marketing.edit')
+  if (domain === 'image') return can(who, 'site') || can(who, 'marketing.edit')
 
   return true
 }
 
-export const onlyTalks = (role: UserRole): boolean =>
-  !AI_DOMAINS.some(domain => domain !== 'general' && canAskAbout(role, domain))
+export const onlyTalks = (who: IRights): boolean =>
+  !AI_DOMAINS.some(domain => domain !== 'general' && canAskAbout(who, domain))
 
 export function handoffOf(raw: unknown): AiDomain {
   const input = raw && typeof raw === 'object' ? raw as Record<string, unknown> : {}

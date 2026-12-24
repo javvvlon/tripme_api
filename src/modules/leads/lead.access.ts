@@ -1,25 +1,25 @@
 import { UserRole } from '~/modules/auth/contracts/auth'
 import type { IAccessTokenClaims } from '~/modules/auth/contracts/auth'
 import { can } from '~/modules/auth/rules/access.rules'
+import type { IRights } from '~/modules/auth/rules/access.rules'
 import { LeadStatus } from './lead.entity'
 
 /**
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
  */
-export interface IViewer {
+export interface IViewer extends IRights {
   id: string
-  role: UserRole
 }
 
 export const QUEUE_STATUSES: string[] = [LeadStatus.New, LeadStatus.InProgress, LeadStatus.QuoteSent]
 
-export const viewerOf = (claims: IAccessTokenClaims): IViewer => ({ id: claims.sub, role: claims.role })
+export const viewerOf = (claims: IAccessTokenClaims): IViewer => ({ id: claims.sub, role: claims.role, extraAccess: claims.extraAccess })
 
-export const seesAllLeads = (viewer: IViewer): boolean => can(viewer.role, 'leads.all')
+export const seesAllLeads = (viewer: IViewer): boolean => can(viewer, 'leads.all')
 
-export const seesAllOrders = (viewer: IViewer): boolean => can(viewer.role, 'orders.all')
+export const seesAllOrders = (viewer: IViewer): boolean => can(viewer, 'orders.all')
 
-export const seesMoney = (viewer: IViewer): boolean => can(viewer.role, 'money')
+export const seesMoney = (viewer: IViewer): boolean => can(viewer, 'money')
 
 export const canSeeLead = (viewer: IViewer, lead: { managerId: string | null, status: string }): boolean =>
   seesAllLeads(viewer)

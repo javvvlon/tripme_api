@@ -51,7 +51,7 @@ export class PostsAdminController {
 
   @Put(':id')
   async update(@Param('id') id: string, @Body() body: IPostInput, @CurrentUser() claims: IAccessTokenClaims) {
-    const post = await this.admin.update(id, body, can(claims.role, 'site.publish'))
+    const post = await this.admin.update(id, body, can(claims, 'site.publish'))
 
     this.revalidation.revalidate()
 
@@ -60,7 +60,7 @@ export class PostsAdminController {
 
   @Delete(':id')
   async remove(@Param('id') id: string, @CurrentUser() claims: IAccessTokenClaims) {
-    const result = await this.admin.remove(id, can(claims.role, 'site.publish'))
+    const result = await this.admin.remove(id, can(claims, 'site.publish'))
 
     this.revalidation.revalidate()
 

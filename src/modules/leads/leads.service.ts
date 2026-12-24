@@ -796,7 +796,7 @@ export class LeadsService {
   }
 
   private async reassign(manager: EntityManager, lead: LeadEntity, target: string | null, viewer: IViewer): Promise<void> {
-    if (!can(viewer.role, 'leads.assign')) throw new ForbiddenException('Only a manager can reassign a lead')
+    if (!can(viewer, 'leads.assign')) throw new ForbiddenException('Only a manager can reassign a lead')
 
     if (target) await this.assertStaff(target)
 

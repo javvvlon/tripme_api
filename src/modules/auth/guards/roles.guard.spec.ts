@@ -3,6 +3,7 @@ import { Reflector } from '@nestjs/core'
 import { describe, expect, it } from 'vitest'
 import { Can, Roles } from '~/modules/auth/decorators'
 import { UserRole } from '~/modules/auth/contracts/auth'
+import type { ExtraAccess } from '~/modules/auth/rules/access.rules'
 import { RolesGuard } from './roles.guard'
 
 /**
@@ -21,16 +22,24 @@ class Account {
   read() {}
 }
 
+@Can('marketing')
+class Adverts {
+  read() {}
+
+  @Can('marketing.edit')
+  create() {}
+}
+
 class Open {
   read() {}
 }
 
 const guard = new RolesGuard(new Reflector())
 
-const pass = (target: new () => object, method: string, role?: UserRole) => guard.canActivate({
+const pass = (target: new () => object, method: string, role?: UserRole, extraAccess?: ExtraAccess[]) => guard.canActivate({
   getHandler: () => (target.prototype as Record<string, unknown>)[method],
   getClass: () => target,
-  switchToHttp: () => ({ getRequest: () => ({ user: role ? { sub: 'u', role } : undefined }) }),
+  switchToHttp: () => ({ getRequest: () => ({ user: role ? { sub: 'u', role, extraAccess } : undefined }) }),
 } as never)
 
 describe('RolesGuard', () => {
@@ -45,6 +54,13 @@ describe('RolesGuard', () => {
     expect(pass(Orders, 'reverse', UserRole.Finance)).toBe(true)
     expect(() => pass(Orders, 'reverse', UserRole.Agent)).toThrow(ForbiddenException)
     expect(() => pass(Orders, 'reverse', UserRole.Manager)).toThrow(ForbiddenException)
+  })
+
+  it('lets a person in with an extra right their role does not have', () => {
+    expect(() => pass(Adverts, 'create', UserRole.Manager)).toThrow(ForbiddenException)
+    expect(pass(Adverts, 'create', UserRole.Manager, ['marketing.edit'])).toBe(true)
+    expect(pass(Adverts, 'read', UserRole.Operations, ['marketing.edit'])).toBe(true)
+    expect(() => pass(Adverts, 'read', UserRole.Client, ['marketing.edit'])).toThrow(ForbiddenException)
   })
 
   it('keeps client routes for clients and open routes open', () => {

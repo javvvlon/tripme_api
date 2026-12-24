@@ -10,9 +10,9 @@ import { EsimService, withoutMargin } from './esim.service'
 import type { IEsimPurchaseRow } from './esim.service'
 
 const visible = (row: IEsimPurchaseRow, claims: IAccessTokenClaims): IEsimPurchaseRow => {
-  const open = can(claims.role, 'money') ? row : withoutMargin(row)
+  const open = can(claims, 'money') ? row : withoutMargin(row)
 
-  return can(claims.role, 'esim.issue') ? open : { ...open, order_url: '' }
+  return can(claims, 'esim.issue') ? open : { ...open, order_url: '' }
 }
 
 /**

@@ -6,8 +6,9 @@ import { UserRole } from '~/modules/auth/contracts/auth'
 import { UserRepository, normaliseEmail } from '~/modules/auth/repositories/user.repository'
 import { SessionRepository } from '~/modules/auth/repositories/session.repository'
 import { AccessHub } from '~/modules/auth/services/access.hub'
-import { can } from '~/modules/auth/rules/access.rules'
-import { openWork } from '~/modules/auth/rules/access.errors'
+import { can, extrasFor, extrasOf } from '~/modules/auth/rules/access.rules'
+import type { ExtraAccess, IRights } from '~/modules/auth/rules/access.rules'
+import { extrasForbidden, openWork } from '~/modules/auth/rules/access.errors'
 import { PasswordService } from '~/modules/auth/services/password.service'
 import { emailLoginDisabled, smsOnly } from '~/modules/auth/rules/sms-only.rules'
 import type { AuthLocale } from '~/modules/auth/rules/sms-only.rules'
@@ -31,6 +32,7 @@ export interface ITeamMember {
   phone: string
   phone_verified: boolean
   role: UserRole
+  extra_access: ExtraAccess[]
   archived_at: string | null
   last_seen_at: string | null
   open_leads: number
@@ -44,11 +46,18 @@ export interface IMemberInput {
   last_name?: string
   phone?: string
   role?: string
+  extra_access?: unknown
 }
 
 export interface IRoleInput {
   role?: string
+  extra_access?: unknown
   hand_to?: string | null
+}
+
+export interface IRoleOffer {
+  role: UserRole
+  extras: ExtraAccess[]
 }
 
 export interface IMyWork {
@@ -61,6 +70,9 @@ export interface IMyWork {
   gift_esims_due: number
   esims_not_issued: number
 }
+
+const sameExtras = (first: ExtraAccess[], second: ExtraAccess[]): boolean =>
+  first.length === second.length && first.every(extra => second.includes(extra))
 
 const text = (value: unknown, limit: number): string => (typeof value === 'string' ? value.trim().slice(0, limit) : '')
 
@@ -86,6 +98,10 @@ export class TeamService {
     return this.present(rows)
   }
 
+  roles(): IRoleOffer[] {
+    return TEAM_ROLES.map(role => ({ role, extras: extrasFor(role) }))
+  }
+
   async create(actor: IViewer, input: IMemberInput): Promise<{ member: ITeamMember, password: string | null }> {
     const email = normaliseEmail(text(input.email, 200))
     const role = input.role as UserRole
@@ -98,6 +114,9 @@ export class TeamService {
     const phone = parseUzPhone(input.phone)
 
     if (!canManage(actor.role, role)) throw new ForbiddenException('You cannot create this role')
+
+    const extraAccess = this.extras(actor, { role }, input.extra_access)
+
     if (email && await this.accounts.emailExists(email)) throw new ConflictException('That email is already registered')
 
     await this.assertPhoneFree(phone, null)
@@ -110,6 +129,7 @@ export class TeamService {
       lastName: text(input.last_name, 120),
       phoneNumber: phone,
       role,
+      extraAccess,
     })
 
     if (email) await this.accounts.markVerified(user.get('id'))
@@ -154,14 +174,31 @@ export class TeamService {
     if (target.archivedAt) throw new ConflictException('Restore the account first')
     if (!TEAM_ROLES.includes(role)) throw new BadRequestException('Unknown role')
     if (!canManage(actor.role, role)) throw new ForbiddenException('You cannot give this role')
-    if (role === target.role) return this.one(id)
 
-    if (!can(role, 'leads.edit')) await this.release(actor, id, input.hand_to)
+    const held = extrasOf(target)
+    const extraAccess = this.extras(actor, { role, extraAccess: held }, input.extra_access)
 
-    await this.users.update({ id }, { role })
+    if (role === target.role && sameExtras(held, extraAccess)) return this.one(id)
+    if (role !== target.role && !can({ role }, 'leads.edit')) await this.release(actor, id, input.hand_to)
+
+    await this.users.update({ id }, { role, extraAccess })
     this.access.changed(id)
 
     return this.one(id)
+  }
+
+  private extras(actor: IViewer, next: IRights, wanted: unknown): ExtraAccess[] {
+    const kept = extrasOf(next)
+
+    if (wanted === undefined) return kept
+    if (!Array.isArray(wanted)) throw new BadRequestException('Unknown extra right')
+
+    const picked = extrasFor(next.role).filter(extra => wanted.includes(extra))
+
+    if (picked.length !== new Set(wanted).size) throw new BadRequestException('Unknown extra right')
+    if (actor.role !== UserRole.Admin && !sameExtras(kept, picked)) throw extrasForbidden()
+
+    return picked
   }
 
   private async release(actor: IViewer, id: string, handTo: string | null | undefined): Promise<void> {
@@ -223,7 +260,7 @@ export class TeamService {
            where o.archived_at is null and l.archived_at is null and o.manager_id = $1
              and ${giftEsimDueSql('o').replace(':giftDay', '$3')}) as gift_esims_due,
          (select count(*) from esim_purchases e where $4::boolean and ${esimNotIssuedSql('e')}) as esims_not_issued`,
-      [viewer.id, QUEUE_STATUSES, giftDueDay(), can(viewer.role, 'esim')],
+      [viewer.id, QUEUE_STATUSES, giftDueDay(), can(viewer, 'esim')],
     )
 
     return {
@@ -292,6 +329,7 @@ export class TeamService {
       phone: row.phoneNumber,
       phone_verified: Boolean(row.phoneVerifiedAt),
       role: row.role,
+      extra_access: extrasOf(row),
       archived_at: row.archivedAt ? row.archivedAt.toISOString() : null,
       last_seen_at: lastSeen.get(row.id) ?? null,
       open_leads: leadCounts.get(row.id) ?? 0,

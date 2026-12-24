@@ -1,3 +1,5 @@
+import type { IRights } from '~/modules/auth/rules/access.rules'
+
 /**
  * @author Javlon Khalimjonov <khalimjanov2000@gmail.com>
  */
@@ -67,8 +69,7 @@ export interface IAuthCapabilities {
   email_login: boolean
 }
 
-export interface IAccessTokenClaims {
+export interface IAccessTokenClaims extends IRights {
   sub: string
   email: string
-  role: UserRole
 }

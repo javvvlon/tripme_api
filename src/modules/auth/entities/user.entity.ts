@@ -1,5 +1,6 @@
 import { Column, CreateDateColumn, Entity, Index, OneToMany, PrimaryGeneratedColumn, UpdateDateColumn } from 'typeorm'
 import { UserRole } from '~/modules/auth/contracts/auth'
+import type { ExtraAccess } from '~/modules/auth/rules/access.rules'
 import { SessionEntity } from './session.entity'
 import { VerificationCodeEntity } from './verification-code.entity'
 
@@ -32,6 +33,9 @@ export class UserEntity {
 
   @Column({ type: 'text', default: UserRole.Client })
   role!: UserRole
+
+  @Column({ name: 'extra_access', type: 'text', array: true, default: '{}' })
+  extraAccess!: ExtraAccess[]
 
   @Column({ name: 'is_verified', type: 'boolean', default: false })
   isVerified!: boolean

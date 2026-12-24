@@ -22,7 +22,7 @@ export class RolesGuard implements CanActivate {
 
     const { user } = context.switchToHttp().getRequest<{ user?: IAccessTokenClaims }>()
 
-    if (!user || (required?.length && !required.includes(user.role)) || (access && !can(user.role, access))) {
+    if (!user || (required?.length && !required.includes(user.role)) || (access && !can(user, access))) {
       throw new ForbiddenException('Your account does not have access to this')
     }
 

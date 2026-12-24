@@ -96,7 +96,7 @@ export class ContentAdminController {
 
     const path = this.storage.keyOf(url)
 
-    if (path && !can(claims.role, 'site.publish') && (await this.usage.of([path])).get(path)?.length) throw publishForbidden()
+    if (path && !can(claims, 'site.publish') && (await this.usage.of([path])).get(path)?.length) throw publishForbidden()
 
     await this.media.remove(url)
   }

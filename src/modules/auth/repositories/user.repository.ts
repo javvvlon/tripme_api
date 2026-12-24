@@ -4,6 +4,7 @@ import { IsNull, Repository } from 'typeorm'
 import { UserEntity } from '~/modules/auth/entities'
 import { User } from '~/modules/auth/models/User'
 import { UserRole } from '~/modules/auth/contracts/auth'
+import type { ExtraAccess, IRights } from '~/modules/auth/rules/access.rules'
 import type { IPhoneMatch } from '~/modules/auth/rules/phone-login.rules'
 
 /**
@@ -16,6 +17,7 @@ export interface ICreateUser {
   lastName: string
   phoneNumber: string
   role: UserRole
+  extraAccess?: ExtraAccess[]
   consentAt?: Date | null
   phoneVerifiedAt?: Date | null
 }
@@ -50,10 +52,10 @@ export class UserRepository {
     return entity ? User.fromRaw(entity) : null
   }
 
-  async standing(id: string): Promise<{ role: UserRole } | null> {
-    const row = await this.users.findOne({ where: { id }, select: { id: true, role: true, archivedAt: true, deletedAt: true } })
+  async standing(id: string): Promise<IRights | null> {
+    const row = await this.users.findOne({ where: { id }, select: { id: true, role: true, extraAccess: true, archivedAt: true, deletedAt: true } })
 
-    return row && !row.archivedAt && !row.deletedAt ? { role: row.role } : null
+    return row && !row.archivedAt && !row.deletedAt ? { role: row.role, extraAccess: row.extraAccess } : null
   }
 
   async findById(id: string): Promise<User | null> {
